@@ -1,10 +1,8 @@
 <?php
-declare(strict_types=1);
-
 /**
  * views/auth/logout.php
  *
- * Mengakhiri session lalu kembali ke halaman masuk.
+ * Keluar dari akun lalu kembali ke halaman login.
  */
 
 require_once __DIR__ . '/../../config/helpers.php';

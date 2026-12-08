@@ -1,11 +1,9 @@
 <?php
-declare(strict_types=1);
-
 /**
  * classes/Auth.php
  *
- * Class autentikasi berbasis PHP Session.
- * Menangani login, register, pengecekan session/role, dan logout.
+ * Class untuk urusan login, register, cek session, dan logout.
+ * Session dipakai untuk mengingat siapa yang sedang login.
  */
 
 require_once __DIR__ . '/../config/Database.php';
@@ -13,7 +11,7 @@ require_once __DIR__ . '/User.php';
 
 class Auth
 {
-    private PDO $db;
+    private $db;
 
     public function __construct()
     {
@@ -22,10 +20,12 @@ class Auth
     }
 
     /**
-     * Login memakai email atau NRP/NIP.
-     * Akun berstatus nonaktif tidak dapat login.
+     * Login memakai email ATAU NRP/NIP.
+     * Akun dengan status "nonaktif" tidak boleh login.
+     *
+     * @return bool true kalau login berhasil
      */
-    public function login(string $identifier, string $password): bool
+    public function login($identifier, $password)
     {
         $identifier = trim($identifier);
 
@@ -33,47 +33,48 @@ class Auth
             return false;
         }
 
-        $stmt = $this->db->prepare(
-            'SELECT id, nrp_nip, nama, email, password, role, status
-             FROM users
-             WHERE email = :email OR nrp_nip = :nrp_nip
-             LIMIT 1'
-        );
+        // Cari user berdasarkan email atau NRP/NIP.
+        // Nama parameter sengaja dibedakan (:email dan :nrp) karena
+        // PDO tidak mengizinkan satu nama parameter dipakai dua kali.
+        $sql = 'SELECT id, nrp_nip, nama, email, password, role, status
+                FROM users
+                WHERE email = :email OR nrp_nip = :nrp
+                LIMIT 1';
+
+        $stmt = $this->db->prepare($sql);
         $stmt->execute([
-            'email'   => $identifier,
-            'nrp_nip' => $identifier,
+            ':email' => $identifier,
+            ':nrp'   => $identifier,
         ]);
 
         $user = $stmt->fetch();
 
+        // User tidak ada atau sedang nonaktif.
         if ($user === false || $user['status'] !== 'aktif') {
             return false;
         }
 
+        // Cocokkan password yang diketik dengan hash di database.
         if (!password_verify($password, $user['password'])) {
             return false;
         }
 
-        $this->storeSession($user);
+        $this->saveSession($user);
 
         return true;
     }
 
     /**
-     * Mendaftarkan akun peminjam baru.
-     * Role selalu 'peminjam' agar pendaftar tidak bisa membuat akun laboran.
+     * Mendaftarkan akun baru dari halaman register.
+     * Role selalu "peminjam" supaya pendaftar tidak bisa jadi laboran.
      *
-     * @param array<string, string> $data
-     *
-     * @throws InvalidArgumentException jika data wajib kosong atau email tidak valid
+     * @return bool false kalau email atau NRP/NIP sudah dipakai
      */
-    public function register(array $data): bool
+    public function register($data)
     {
         $userModel = new User();
 
-        if ($userModel->isEmailTaken((string) ($data['email'] ?? ''))
-            || $userModel->isNrpTaken((string) ($data['nrp_nip'] ?? ''))
-        ) {
+        if ($userModel->isEmailTaken($data['email']) || $userModel->isNrpTaken($data['nrp_nip'])) {
             return false;
         }
 
@@ -90,20 +91,21 @@ class Auth
     }
 
     /**
-     * Mengecek apakah ada session login yang valid.
-     * Akun yang sudah dinonaktifkan otomatis di-logout.
+     * Mengecek apakah user masih login dan akunnya masih aktif.
+     * Kalau akun sudah dinonaktifkan, session langsung dihapus.
      */
-    public function checkSession(): bool
+    public function checkSession()
     {
-        if (!isset($_SESSION['user_id'], $_SESSION['role'])) {
+        if (!isset($_SESSION['user_id'])) {
             return false;
         }
 
         $stmt = $this->db->prepare('SELECT status FROM users WHERE id = :id LIMIT 1');
-        $stmt->execute(['id' => (int) $_SESSION['user_id']]);
+        $stmt->execute([':id' => $_SESSION['user_id']]);
 
         if ($stmt->fetchColumn() !== 'aktif') {
             $this->logout();
+
             return false;
         }
 
@@ -111,51 +113,20 @@ class Auth
     }
 
     /**
-     * Mengecek session login sekaligus role user.
+     * Cek session sekaligus role.
+     * Contoh: $auth->checkRole('laboran')
      */
-    public function checkRole(string $role): bool
+    public function checkRole($role)
     {
         return $this->checkSession() && $_SESSION['role'] === $role;
     }
 
     /**
-     * Menyegarkan data user di session setelah akunnya sendiri diubah
-     * (misalnya nama atau email). Akun nonaktif langsung di-logout.
+     * Mengambil token CSRF milik session ini.
+     * Token dipakai di form supaya form hanya bisa dikirim dari halaman kita.
      */
-    public function refreshSession(): void
+    public function csrfToken()
     {
-        if (!isset($_SESSION['user_id'])) {
-            return;
-        }
-
-        $stmt = $this->db->prepare(
-            'SELECT id, nrp_nip, nama, email, role, status
-             FROM users
-             WHERE id = :id
-             LIMIT 1'
-        );
-        $stmt->execute(['id' => (int) $_SESSION['user_id']]);
-
-        $user = $stmt->fetch();
-
-        if ($user === false || $user['status'] !== 'aktif') {
-            $this->logout();
-            return;
-        }
-
-        $_SESSION['nrp_nip'] = (string) $user['nrp_nip'];
-        $_SESSION['nama']    = (string) $user['nama'];
-        $_SESSION['email']   = (string) $user['email'];
-        $_SESSION['role']    = (string) $user['role'];
-    }
-
-    /**
-     * Mengambil token CSRF untuk session aktif.
-     */
-    public function csrfToken(): string
-    {
-        $this->startSession();
-
         if (empty($_SESSION['csrf_token'])) {
             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         }
@@ -164,78 +135,88 @@ class Auth
     }
 
     /**
-     * Memverifikasi token CSRF dari form atau header AJAX.
+     * Membandingkan token dari form dengan token di session.
      */
-    public function verifyCsrf(?string $token): bool
+    public function verifyCsrf($token)
     {
-        return is_string($token)
-            && $token !== ''
-            && isset($_SESSION['csrf_token'])
-            && hash_equals($_SESSION['csrf_token'], $token);
+        if (!is_string($token) || $token === '') {
+            return false;
+        }
+
+        return isset($_SESSION['csrf_token']) && hash_equals($_SESSION['csrf_token'], $token);
     }
 
     /**
-     * Menghapus data session dan cookie session.
+     * Memperbarui data user di session setelah akunnya diubah sendiri.
+     * Kalau akun ternyata sudah nonaktif, langsung logout.
      */
-    public function logout(): void
+    public function refreshSession()
     {
-        $_SESSION = [];
-
-        if (session_status() !== PHP_SESSION_ACTIVE) {
+        if (!isset($_SESSION['user_id'])) {
             return;
         }
 
-        if (ini_get('session.use_cookies')) {
-            $params = session_get_cookie_params();
+        $stmt = $this->db->prepare(
+            'SELECT nrp_nip, nama, email, role, status FROM users WHERE id = :id LIMIT 1'
+        );
+        $stmt->execute([':id' => $_SESSION['user_id']]);
 
-            setcookie(
-                session_name(),
-                '',
-                time() - 42000,
-                $params['path'],
-                $params['domain'],
-                $params['secure'],
-                $params['httponly']
-            );
+        $user = $stmt->fetch();
+
+        if ($user === false || $user['status'] !== 'aktif') {
+            $this->logout();
+
+            return;
         }
 
-        session_destroy();
+        $_SESSION['nrp_nip'] = $user['nrp_nip'];
+        $_SESSION['nama']    = $user['nama'];
+        $_SESSION['email']   = $user['email'];
+        $_SESSION['role']    = $user['role'];
     }
 
     /**
-     * Memulai session dengan opsi cookie yang aman.
+     * Menghapus session lalu mengembalikan user ke halaman login.
      */
-    private function startSession(): void
+    public function logout()
+    {
+        $_SESSION = [];
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
+    }
+
+    /**
+     * Menyalakan session dengan cookie yang aman.
+     */
+    private function startSession()
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
             return;
         }
 
         session_set_cookie_params([
-            'httponly' => true,
-            'samesite' => 'Lax',
-            'secure'   => isset($_SERVER['HTTPS'])
-                          && $_SERVER['HTTPS'] !== ''
-                          && $_SERVER['HTTPS'] !== 'off',
+            'httponly' => true,   // cookie tidak bisa dibaca JavaScript
+            'samesite' => 'Lax',  // mengurangi risiko CSRF
+            'secure'   => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
         ]);
 
         session_start();
     }
 
     /**
-     * Menyimpan identitas user ke session dan mencegah session fixation.
-     *
-     * @param array<string, mixed> $user
+     * Menyimpan data user ke session.
+     * session_regenerate_id() dipakai supaya ID session lama tidak bisa dibajak.
      */
-    private function storeSession(array $user): void
+    private function saveSession($user)
     {
-        $this->startSession();
         session_regenerate_id(true);
 
         $_SESSION['user_id'] = (int) $user['id'];
-        $_SESSION['nrp_nip'] = (string) $user['nrp_nip'];
-        $_SESSION['nama']    = (string) $user['nama'];
-        $_SESSION['email']   = (string) $user['email'];
-        $_SESSION['role']    = (string) $user['role'];
+        $_SESSION['nrp_nip'] = $user['nrp_nip'];
+        $_SESSION['nama']    = $user['nama'];
+        $_SESSION['email']   = $user['email'];
+        $_SESSION['role']    = $user['role'];
     }
 }

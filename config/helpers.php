@@ -1,50 +1,45 @@
 <?php
-declare(strict_types=1);
-
 /**
  * config/helpers.php
  *
- * Helper kecil yang dipakai bersama oleh halaman dan template:
- * - APP_BASE : prefix URL proyek (mendukung deploy di root maupun subfolder)
- * - url()    : membentuk URL absolut dari path relatif terhadap akar proyek
- * - e()      : escape teks untuk output HTML
+ * Kumpulan fungsi kecil yang dipakai di banyak halaman:
+ *   url() -> membuat alamat lengkap menuju file di dalam proyek
+ *   e()   -> mengamankan teks sebelum ditampilkan di HTML
  */
 
-if (!defined('APP_BASE')) {
-    $projectRoot  = realpath(dirname(__DIR__));
-    $documentRoot = realpath($_SERVER['DOCUMENT_ROOT'] ?? '');
+/**
+ * Menghitung alamat dasar proyek.
+ * Contoh hasil: "" (kalau proyek ada di htdocs) atau "/tugas_final_uas".
+ * Dengan begitu url() tetap benar walau proyek ditaruh di dalam subfolder.
+ */
+function baseUrl()
+{
+    $folderProyek = str_replace('\\', '/', realpath(dirname(__DIR__)));
+    $folderWeb    = str_replace('\\', '/', realpath($_SERVER['DOCUMENT_ROOT'] ?? ''));
 
-    $base = '';
-
-    if ($projectRoot !== false && $documentRoot !== false) {
-        // Samakan separator & abaikan perbedaan huruf besar/kecil (Windows).
-        $projectRoot  = rtrim(str_replace('\\', '/', $projectRoot), '/');
-        $documentRoot = rtrim(str_replace('\\', '/', $documentRoot), '/');
-
-        if ($documentRoot !== '' && stripos($projectRoot, $documentRoot) === 0) {
-            $base = substr($projectRoot, strlen($documentRoot));
-        }
+    // Kalau proyek berada di dalam folder web, ambil selisihnya.
+    if ($folderWeb !== '' && strpos($folderProyek, $folderWeb) === 0) {
+        return substr($folderProyek, strlen($folderWeb));
     }
 
-    define('APP_BASE', rtrim($base, '/'));
+    return '';
 }
 
-if (!function_exists('url')) {
-    /**
-     * Membentuk URL absolut terhadap akar proyek.
-     */
-    function url(string $path = ''): string
-    {
-        return APP_BASE . '/' . ltrim($path, '/');
-    }
+/**
+ * Membuat alamat menuju file di dalam proyek.
+ * Contoh: url('views/auth/login.php')
+ */
+function url($path = '')
+{
+    return baseUrl() . '/' . ltrim($path, '/');
 }
 
-if (!function_exists('e')) {
-    /**
-     * Meng-escape teks agar aman ditampilkan di HTML.
-     */
-    function e(?string $value): string
-    {
-        return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
-    }
+/**
+ * Mengubah karakter khusus HTML menjadi aman.
+ * Selalu pakai fungsi ini saat menampilkan data dari database
+ * atau dari input user, supaya tidak bisa menyisipkan HTML/script.
+ */
+function e($text)
+{
+    return htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
 }

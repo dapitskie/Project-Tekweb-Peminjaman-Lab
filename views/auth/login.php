@@ -1,11 +1,9 @@
 <?php
-declare(strict_types=1);
-
 /**
  * views/auth/login.php
  *
- * Halaman masuk untuk kedua role. Akun yang sudah login langsung
- * diarahkan ke dashboard.
+ * Halaman masuk. Bisa memakai email atau NRP/NIP.
+ * Kalau sudah login, langsung diarahkan ke beranda.
  */
 
 require_once __DIR__ . '/../../config/helpers.php';
@@ -13,27 +11,27 @@ require_once __DIR__ . '/../../classes/Auth.php';
 
 $auth = new Auth();
 
+// Sudah login? Tidak perlu melihat halaman ini lagi.
 if ($auth->checkSession()) {
     header('Location: ' . url('index.php'));
     exit;
 }
 
-$errors = [];
-$old    = ['identifier' => ''];
-
-$flash = (string) ($_SESSION['flash'] ?? '');
+$error      = '';   // pesan kesalahan
+$identifier = '';   // isi kolom email/NRP supaya tidak hilang saat gagal
+$flash      = $_SESSION['flash'] ?? '';
 unset($_SESSION['flash']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $old['identifier'] = trim((string) ($_POST['identifier'] ?? ''));
-    $password          = (string) ($_POST['password'] ?? '');
+    $identifier = trim($_POST['identifier'] ?? '');
+    $password   = $_POST['password'] ?? '';
 
-    if (!$auth->verifyCsrf($_POST['csrf_token'] ?? null)) {
-        $errors['form'] = 'Sesi form kedaluwarsa. Muat ulang halaman lalu coba lagi.';
-    } elseif ($old['identifier'] === '' || $password === '') {
-        $errors['form'] = 'Email/NRP dan password wajib diisi.';
-    } elseif (!$auth->login($old['identifier'], $password)) {
-        $errors['form'] = 'Email/NRP atau password salah, atau akun sedang nonaktif.';
+    if (!$auth->verifyCsrf($_POST['csrf_token'] ?? '')) {
+        $error = 'Sesi form kedaluwarsa. Muat ulang halaman lalu coba lagi.';
+    } elseif ($identifier === '' || $password === '') {
+        $error = 'Email/NRP dan password wajib diisi.';
+    } elseif (!$auth->login($identifier, $password)) {
+        $error = 'Email/NRP atau password salah, atau akun sedang nonaktif.';
     } else {
         header('Location: ' . url('index.php'));
         exit;
@@ -45,8 +43,8 @@ $pageLayout = 'auth';
 require __DIR__ . '/../../includes/header.php';
 ?>
 <main class="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
-    <!-- Panel identitas: menampilkan konteks produk, bukan sekadar dekorasi. -->
-    <section class="lab-grid relative hidden flex-col justify-between bg-teal-deep p-12 text-white lg:flex">
+    <!-- Panel kiri: penjelasan singkat aplikasi -->
+    <section class="lab-grid hidden flex-col justify-between bg-teal-deep p-12 text-white lg:flex">
         <div>
             <p class="font-mono text-[11px] tracking-[0.2em] text-white/55">SIMLAB / KELOMPOK A</p>
             <h1 class="mt-6 max-w-md text-4xl font-extrabold leading-[1.15]">
@@ -74,30 +72,26 @@ require __DIR__ . '/../../includes/header.php';
         </dl>
     </section>
 
-    <!-- Panel formulir -->
+    <!-- Panel kanan: form login -->
     <section class="flex items-center justify-center px-6 py-14 sm:px-10">
         <div class="w-full max-w-sm">
             <p class="font-mono text-[11px] tracking-[0.18em] text-teal">SIMLAB</p>
             <h2 class="mt-3 text-2xl font-bold">Masuk ke akun</h2>
-            <p class="mt-2 text-sm text-ink/60">
-                Gunakan email atau NRP/NIP yang terdaftar.
-            </p>
+            <p class="mt-2 text-sm text-ink/60">Gunakan email atau NRP/NIP yang terdaftar.</p>
 
             <?php if ($flash !== ''): ?>
-                <p
-                    role="status"
-                    class="mt-6 rounded-lg border-l-2 border-teal bg-teal-soft px-4 py-3 text-sm text-teal-deep"
-                ><?= e($flash) ?></p>
+                <p class="mt-6 rounded-lg border-l-2 border-teal bg-teal-soft px-4 py-3 text-sm text-teal-deep">
+                    <?= e($flash) ?>
+                </p>
             <?php endif; ?>
 
-            <?php if (isset($errors['form'])): ?>
-                <p
-                    role="alert"
-                    class="mt-6 rounded-lg border-l-2 border-rose bg-rose/5 px-4 py-3 text-sm text-rose"
-                ><?= e($errors['form']) ?></p>
+            <?php if ($error !== ''): ?>
+                <p class="mt-6 rounded-lg border-l-2 border-rose bg-rose/5 px-4 py-3 text-sm text-rose">
+                    <?= e($error) ?>
+                </p>
             <?php endif; ?>
 
-            <form method="post" class="mt-6 space-y-5" novalidate>
+            <form method="post" class="mt-6 space-y-5">
                 <input type="hidden" name="csrf_token" value="<?= e($auth->csrfToken()) ?>">
 
                 <div>
@@ -107,11 +101,10 @@ require __DIR__ . '/../../includes/header.php';
                         name="identifier"
                         type="text"
                         required
-                        autocomplete="username"
-                        value="<?= e($old['identifier']) ?>"
+                        value="<?= e($identifier) ?>"
+                        placeholder="nama@kampus.ac.id atau C14250002"
                         class="mt-2 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm
                                placeholder:text-ink/35 focus:border-teal focus:outline-none"
-                        placeholder="nama@kampus.ac.id atau C14250002"
                     >
                 </div>
 
@@ -122,23 +115,22 @@ require __DIR__ . '/../../includes/header.php';
                         name="password"
                         type="password"
                         required
-                        autocomplete="current-password"
+                        placeholder="Minimal 8 karakter"
                         class="mt-2 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm
                                placeholder:text-ink/35 focus:border-teal focus:outline-none"
-                        placeholder="Minimal 8 karakter"
                     >
                 </div>
 
                 <button
                     type="submit"
                     class="w-full rounded-lg bg-teal px-4 py-2.5 text-sm font-semibold text-white
-                           transition-colors hover:bg-teal-deep"
+                           hover:bg-teal-deep"
                 >Masuk</button>
             </form>
 
             <p class="mt-6 text-sm text-ink/60">
                 Belum punya akun peminjam?
-                <a href="<?= e(url('views/auth/register.php')) ?>" class="font-semibold text-teal underline-offset-4 hover:underline">
+                <a href="<?= e(url('views/auth/register.php')) ?>" class="font-semibold text-teal hover:underline">
                     Daftar di sini
                 </a>
             </p>

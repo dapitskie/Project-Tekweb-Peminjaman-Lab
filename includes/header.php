@@ -1,15 +1,14 @@
 <?php
-declare(strict_types=1);
-
 /**
  * includes/header.php
  *
- * Template kepala halaman: memuat Tailwind CSS (CDN), jQuery (CDN),
- * font, serta token desain SimLab. Setiap halaman menyetel variabel
- * berikut sebelum meng-include file ini:
- *   $pageTitle  : judul halaman (string)
- *   $activeMenu : kunci menu sidebar yang sedang aktif (string)
- *   $pageLayout : 'app' (default, dengan sidebar) atau 'auth'
+ * Bagian atas semua halaman: tag <head>, CDN Tailwind CSS, CDN jQuery,
+ * font, dan warna dasar proyek.
+ *
+ * Sebelum meng-include file ini, halaman sebaiknya mengisi:
+ *   $pageTitle  : judul tab browser
+ *   $activeMenu : menu sidebar yang sedang aktif
+ *   $pageLayout : 'app' (ada sidebar) atau 'auth' (tanpa sidebar)
  */
 
 require_once __DIR__ . '/../config/helpers.php';
@@ -18,8 +17,13 @@ if (!isset($pageTitle)) {
     $pageTitle = 'SimLab';
 }
 
-$pageLayout = $pageLayout ?? 'app';
-$activeMenu = $activeMenu ?? '';
+if (!isset($pageLayout)) {
+    $pageLayout = 'app';
+}
+
+if (!isset($activeMenu)) {
+    $activeMenu = '';
+}
 ?>
 <!DOCTYPE html>
 <html lang="id" class="h-full">
@@ -28,6 +32,7 @@ $activeMenu = $activeMenu ?? '';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= e($pageTitle) ?> | SimLab</title>
 
+    <!-- Font dari Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -35,8 +40,11 @@ $activeMenu = $activeMenu ?? '';
         rel="stylesheet"
     >
 
+    <!-- Tailwind CSS dan jQuery lewat CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+
+    <!-- Warna dan font khusus proyek -->
     <script>
         tailwind.config = {
             theme: {
@@ -63,7 +71,7 @@ $activeMenu = $activeMenu ?? '';
     </script>
 
     <style>
-        /* Motif garis buku laboratorium sebagai latar halaman autentikasi. */
+        /* Garis kotak-kotak seperti buku laboratorium. */
         .lab-grid {
             background-image:
                 linear-gradient(to right, rgba(255, 255, 255, .07) 1px, transparent 1px),
@@ -71,16 +79,10 @@ $activeMenu = $activeMenu ?? '';
             background-size: 28px 28px;
         }
 
+        /* Garis tepi saat elemen sedang dipilih lewat keyboard. */
         :focus-visible {
             outline: 2px solid #0E5C4B;
             outline-offset: 2px;
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            *, *::before, *::after {
-                animation-duration: .001ms !important;
-                transition-duration: .001ms !important;
-            }
         }
     </style>
 </head>
@@ -88,12 +90,14 @@ $activeMenu = $activeMenu ?? '';
 <?php if ($pageLayout === 'app'): ?>
 <div class="flex min-h-full">
     <?php require __DIR__ . '/sidebar.php'; ?>
+
     <div class="flex min-w-0 flex-1 flex-col">
+        <!-- Tombol menu, hanya muncul di layar kecil -->
         <div class="flex items-center gap-3 border-b border-line bg-white px-4 py-3 lg:hidden">
             <button
                 type="button"
                 id="sidebar-toggle"
-                class="-ml-2 rounded-lg p-2 text-ink/70 transition-colors hover:bg-paper hover:text-ink"
+                class="-ml-2 rounded-lg p-2 text-ink/70 hover:bg-paper hover:text-ink"
                 aria-controls="sidebar"
                 aria-expanded="false"
                 aria-label="Buka navigasi"

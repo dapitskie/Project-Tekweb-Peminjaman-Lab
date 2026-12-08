@@ -1,18 +1,17 @@
 <?php
-declare(strict_types=1);
-
 /**
  * ajax/ajax_users.php
  *
- * Endpoint AJAX untuk manajemen user (khusus role laboran).
- * Selalu membalas JSON dengan format:
- *   { "success": bool, "message": string, "data": mixed }
+ * Endpoint AJAX untuk mengelola user. Hanya boleh diakses laboran.
+ *
+ * Setiap balasan selalu berbentuk JSON:
+ *   { "success": true/false, "message": "...", "data": ... }
  *
  * Aksi yang tersedia:
- *   - list   : daftar user + live search  (GET  ?action=list&q=...)
- *   - get    : detail satu user           (GET  ?action=get&id=...)
- *   - create : tambah user                (POST)
- *   - update : ubah user                  (POST)
+ *   list   : daftar user + pencarian   (GET  ?action=list&q=...)
+ *   get    : detail satu user          (GET  ?action=get&id=...)
+ *   create : tambah user               (POST)
+ *   update : ubah user                 (POST)
  */
 
 require_once __DIR__ . '/../classes/Auth.php';
@@ -20,163 +19,157 @@ require_once __DIR__ . '/../classes/User.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-const ROLE_OPTIONS   = ['laboran', 'peminjam'];
-const STATUS_OPTIONS = ['aktif', 'nonaktif'];
-
-$auth = new Auth();
-
 /**
- * Mengirim balasan JSON lalu menghentikan eksekusi.
+ * Mengirim balasan JSON lalu berhenti.
  */
-function respond(bool $success, string $message, mixed $data = null, int $status = 200): never
+function kirimJson($success, $message, $data = null, $status = 200)
 {
     http_response_code($status);
 
-    echo json_encode(
-        ['success' => $success, 'message' => $message, 'data' => $data],
-        JSON_UNESCAPED_UNICODE
-    );
+    echo json_encode([
+        'success' => $success,
+        'message' => $message,
+        'data'    => $data,
+    ]);
 
     exit;
 }
 
-/**
- * Menyusun data user dari input request, hanya field yang dikenal.
- *
- * @param array<string, mixed> $input
- * @return array<string, string>
- */
-function collectUserInput(array $input): array
-{
-    $fields = ['nrp_nip', 'nama', 'email', 'password', 'role', 'status'];
-    $data   = [];
+$auth = new Auth();
 
-    foreach ($fields as $field) {
-        $data[$field] = trim((string) ($input[$field] ?? ''));
-    }
-
-    return $data;
-}
-
-/**
- * Memvalidasi nilai role dan status agar sesuai ENUM database.
- *
- * @param array<string, string> $data
- */
-function validateUserInput(array $data, bool $isCreate): void
-{
-    if (!in_array($data['role'], ROLE_OPTIONS, true)) {
-        throw new InvalidArgumentException('Role harus laboran atau peminjam.');
-    }
-
-    if (!in_array($data['status'], STATUS_OPTIONS, true)) {
-        throw new InvalidArgumentException('Status harus aktif atau nonaktif.');
-    }
-
-    if ($isCreate && $data['password'] === '') {
-        throw new InvalidArgumentException('Password wajib diisi untuk user baru.');
-    }
-}
-
-/* ---------------------------------------------------------------------
- * Semua aksi butuh login laboran.
- * ------------------------------------------------------------------- */
+// Semua aksi di file ini hanya untuk laboran.
 if (!$auth->checkRole('laboran')) {
-    respond(false, 'Akses ditolak. Silakan login sebagai laboran.', null, 403);
+    kirimJson(false, 'Akses ditolak. Silakan login sebagai laboran.', null, 403);
 }
 
-/* ---------------------------------------------------------------------
- * Semua aksi pengubah data wajib menyertakan token CSRF.
- * ------------------------------------------------------------------- */
-$action = (string) ($_GET['action'] ?? $_POST['action'] ?? '');
+$action = $_GET['action'] ?? $_POST['action'] ?? '';
 
-if (in_array($action, ['create', 'update'], true) && !$auth->verifyCsrf($_POST['csrf_token'] ?? null)) {
-    respond(false, 'Sesi form kedaluwarsa. Muat ulang halaman lalu coba lagi.', null, 419);
+// Aksi yang mengubah data wajib membawa token CSRF.
+if (($action === 'create' || $action === 'update') && !$auth->verifyCsrf($_POST['csrf_token'] ?? '')) {
+    kirimJson(false, 'Sesi form kedaluwarsa. Muat ulang halaman lalu coba lagi.', null, 419);
 }
+
+// Ambil input form dan buang spasi di awal/akhir.
+$input = [
+    'nrp_nip'  => trim($_POST['nrp_nip'] ?? ''),
+    'nama'     => trim($_POST['nama'] ?? ''),
+    'email'    => trim($_POST['email'] ?? ''),
+    'password' => $_POST['password'] ?? '',
+    'role'     => $_POST['role'] ?? '',
+    'status'   => $_POST['status'] ?? '',
+];
 
 $userModel = new User();
 
 try {
-    switch ($action) {
-        case 'list':
-            $keyword = (string) ($_GET['q'] ?? '');
-            $users   = $userModel->searchUsers($keyword);
+    // ------------------------------------------------------------------
+    // Ambil daftar user (dengan pencarian).
+    // ------------------------------------------------------------------
+    if ($action === 'list') {
+        $keyword = trim($_GET['q'] ?? '');
+        $users   = $userModel->searchUsers($keyword);
 
-            respond(true, 'Data user berhasil dimuat.', [
-                'users' => $users,
-                'total' => count($users),
-                'q'     => $keyword,
-            ]);
-
-        case 'get':
-            $user = $userModel->getUserById((int) ($_GET['id'] ?? 0));
-
-            if ($user === null) {
-                respond(false, 'User tidak ditemukan.', null, 404);
-            }
-
-            respond(true, 'Detail user berhasil dimuat.', ['user' => $user]);
-
-        case 'create':
-            $data = collectUserInput($_POST);
-            validateUserInput($data, true);
-
-            if ($userModel->isEmailTaken($data['email'])) {
-                respond(false, 'Email sudah dipakai user lain.', null, 422);
-            }
-
-            if ($userModel->isNrpTaken($data['nrp_nip'])) {
-                respond(false, 'NRP/NIP sudah dipakai user lain.', null, 422);
-            }
-
-            $newId = $userModel->createUser($data);
-
-            respond(true, 'User baru berhasil ditambahkan.', ['id' => $newId], 201);
-
-        case 'update':
-            $id   = (int) ($_POST['id'] ?? 0);
-            $data = collectUserInput($_POST);
-            validateUserInput($data, false);
-
-            if ($userModel->getUserById($id) === null) {
-                respond(false, 'User tidak ditemukan.', null, 404);
-            }
-
-            // Cegah laboran mengunci dirinya sendiri dari sistem.
-            if ($id === (int) $_SESSION['user_id']
-                && ($data['role'] !== 'laboran' || $data['status'] !== 'aktif')
-            ) {
-                respond(
-                    false,
-                    'Akun yang sedang dipakai tidak bisa diturunkan role-nya atau dinonaktifkan.',
-                    null,
-                    422
-                );
-            }
-
-            if ($userModel->isEmailTaken($data['email'], $id)) {
-                respond(false, 'Email sudah dipakai user lain.', null, 422);
-            }
-
-            if ($userModel->isNrpTaken($data['nrp_nip'], $id)) {
-                respond(false, 'NRP/NIP sudah dipakai user lain.', null, 422);
-            }
-
-            $userModel->updateUser($id, $data);
-
-            // Bila yang diubah adalah akun sendiri, samakan data di session.
-            if ($id === (int) $_SESSION['user_id']) {
-                $auth->refreshSession();
-            }
-
-            respond(true, 'Data user berhasil diperbarui.');
-
-        default:
-            respond(false, 'Aksi tidak dikenal.', null, 400);
+        kirimJson(true, 'Data user berhasil dimuat.', [
+            'users' => $users,
+            'total' => count($users),
+        ]);
     }
+
+    // ------------------------------------------------------------------
+    // Ambil detail satu user (dipakai saat membuka form edit).
+    // ------------------------------------------------------------------
+    if ($action === 'get') {
+        $user = $userModel->getUserById((int) ($_GET['id'] ?? 0));
+
+        if ($user === null) {
+            kirimJson(false, 'User tidak ditemukan.', null, 404);
+        }
+
+        kirimJson(true, 'Detail user berhasil dimuat.', ['user' => $user]);
+    }
+
+    // ------------------------------------------------------------------
+    // Tambah user baru.
+    // ------------------------------------------------------------------
+    if ($action === 'create') {
+        // Role dan status harus sesuai isi ENUM di database.
+        if ($input['role'] !== 'laboran' && $input['role'] !== 'peminjam') {
+            kirimJson(false, 'Role harus laboran atau peminjam.', null, 422);
+        }
+
+        if ($input['status'] !== 'aktif' && $input['status'] !== 'nonaktif') {
+            kirimJson(false, 'Status harus aktif atau nonaktif.', null, 422);
+        }
+
+        if ($userModel->isEmailTaken($input['email'])) {
+            kirimJson(false, 'Email sudah dipakai user lain.', null, 422);
+        }
+
+        if ($userModel->isNrpTaken($input['nrp_nip'])) {
+            kirimJson(false, 'NRP/NIP sudah dipakai user lain.', null, 422);
+        }
+
+        $newId = $userModel->createUser($input);
+
+        kirimJson(true, 'User baru berhasil ditambahkan.', ['id' => $newId], 201);
+    }
+
+    // ------------------------------------------------------------------
+    // Ubah data user.
+    // ------------------------------------------------------------------
+    if ($action === 'update') {
+        $id = (int) ($_POST['id'] ?? 0);
+
+        if ($userModel->getUserById($id) === null) {
+            kirimJson(false, 'User tidak ditemukan.', null, 404);
+        }
+
+        if ($input['role'] !== 'laboran' && $input['role'] !== 'peminjam') {
+            kirimJson(false, 'Role harus laboran atau peminjam.', null, 422);
+        }
+
+        if ($input['status'] !== 'aktif' && $input['status'] !== 'nonaktif') {
+            kirimJson(false, 'Status harus aktif atau nonaktif.', null, 422);
+        }
+
+        // Laboran tidak boleh menurunkan role atau menonaktifkan akunnya sendiri,
+        // karena bisa langsung kehilangan akses ke halaman ini.
+        $isSelf = ($id === (int) $_SESSION['user_id']);
+
+        if ($isSelf && ($input['role'] !== 'laboran' || $input['status'] !== 'aktif')) {
+            kirimJson(
+                false,
+                'Akun yang sedang dipakai tidak bisa diturunkan role-nya atau dinonaktifkan.',
+                null,
+                422
+            );
+        }
+
+        if ($userModel->isEmailTaken($input['email'], $id)) {
+            kirimJson(false, 'Email sudah dipakai user lain.', null, 422);
+        }
+
+        if ($userModel->isNrpTaken($input['nrp_nip'], $id)) {
+            kirimJson(false, 'NRP/NIP sudah dipakai user lain.', null, 422);
+        }
+
+        $userModel->updateUser($id, $input);
+
+        // Kalau yang diubah akun sendiri, data di session ikut diperbarui.
+        if ($isSelf) {
+            $auth->refreshSession();
+        }
+
+        kirimJson(true, 'Data user berhasil diperbarui.');
+    }
+
+    // Kalau action tidak dikenal.
+    kirimJson(false, 'Aksi tidak dikenal.', null, 400);
 } catch (InvalidArgumentException $e) {
-    respond(false, $e->getMessage(), null, 422);
-} catch (Throwable $e) {
-    error_log('[ajax_users] ' . $e->getMessage());
-    respond(false, 'Terjadi kesalahan pada server. Coba lagi.', null, 500);
+    // Pesan validasi dari class User ditampilkan apa adanya.
+    kirimJson(false, $e->getMessage(), null, 422);
+} catch (Exception $e) {
+    // Kesalahan lain dicatat ke log, user hanya melihat pesan umum.
+    error_log('ajax_users: ' . $e->getMessage());
+    kirimJson(false, 'Terjadi kesalahan pada server. Coba lagi.', null, 500);
 }

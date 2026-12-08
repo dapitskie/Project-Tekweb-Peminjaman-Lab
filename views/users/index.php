@@ -1,13 +1,14 @@
 <?php
-declare(strict_types=1);
-
 /**
  * views/users/index.php
  *
- * Manajemen pengguna (khusus laboran):
- * - tabel user dengan live search AJAX
- * - modal form tambah user
- * - modal form edit user (termasuk role & status)
+ * Halaman kelola user (khusus laboran):
+ * - tabel daftar user dengan pencarian langsung (live search)
+ * - tombol tambah user  -> membuka modal form kosong
+ * - tombol edit         -> membuka modal berisi data user
+ *
+ * Semua proses ambil data dan simpan data dilakukan lewat AJAX
+ * ke ajax/ajax_users.php, jadi halaman tidak perlu di-reload.
  */
 
 require_once __DIR__ . '/../../config/helpers.php';
@@ -15,17 +16,15 @@ require_once __DIR__ . '/../../classes/Auth.php';
 
 $auth = new Auth();
 
+// Hanya laboran yang boleh membuka halaman ini.
 if (!$auth->checkRole('laboran')) {
     header('Location: ' . url('index.php'));
     exit;
 }
 
-$csrfToken = $auth->csrfToken();
-
 $pageTitle  = 'Kelola user';
 $pageLayout = 'app';
 $activeMenu = 'users';
-
 require __DIR__ . '/../../includes/header.php';
 ?>
 <div class="mx-auto w-full max-w-6xl px-6 py-10 sm:px-10">
@@ -41,38 +40,26 @@ require __DIR__ . '/../../includes/header.php';
         <button
             type="button"
             id="btn-add"
-            class="inline-flex items-center gap-2 rounded-lg bg-teal px-4 py-2.5 text-sm
-                   font-semibold text-white transition-colors hover:bg-teal-deep"
-        >
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                 stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14"/>
-            </svg>
-            Tambah user
-        </button>
+            class="rounded-lg bg-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-deep"
+        >+ Tambah user</button>
     </header>
 
+    <!-- Kotak tabel -->
     <section class="mt-8 overflow-hidden rounded-xl border border-line bg-white">
         <div class="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
-            <div class="relative min-w-[220px] flex-1">
-                <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/35"
-                     viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                     stroke-linecap="round" aria-hidden="true">
-                    <circle cx="11" cy="11" r="7"/>
-                    <path d="M20 20l-3.5-3.5"/>
-                </svg>
+            <div class="min-w-[220px] flex-1">
                 <label for="search" class="sr-only">Cari user</label>
                 <input
                     id="search"
                     type="search"
                     autocomplete="off"
                     placeholder="Cari nama, NRP/NIP, atau email"
-                    class="w-full rounded-lg border border-line bg-white py-2 pl-9 pr-3 text-sm
+                    class="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm
                            placeholder:text-ink/35 focus:border-teal focus:outline-none"
                 >
             </div>
 
-            <p id="user-count" class="ml-auto font-mono text-xs text-ink/45" aria-live="polite"></p>
+            <p id="user-count" class="ml-auto font-mono text-xs text-ink/45"></p>
         </div>
 
         <div class="overflow-x-auto">
@@ -89,20 +76,18 @@ require __DIR__ . '/../../includes/header.php';
                 <tbody id="user-rows">
                     <tr>
                         <td colspan="5" class="px-5 py-10 text-center text-sm text-ink/45">
-                            Memuat data user…
+                            Memuat data user...
                         </td>
                     </tr>
                 </tbody>
             </table>
         </div>
     </section>
-
-    <p class="mt-3 font-mono text-[11px] text-ink/40">
-        Perubahan role dan status langsung berlaku pada login berikutnya.
-    </p>
 </div>
 
-<!-- Modal tambah / edit user -->
+<!-- ==================================================================
+     Modal form tambah / edit user
+     ================================================================== -->
 <div
     id="user-modal"
     class="fixed inset-0 z-50 hidden items-center justify-center p-4"
@@ -110,7 +95,7 @@ require __DIR__ . '/../../includes/header.php';
     aria-modal="true"
     aria-labelledby="modal-title"
 >
-    <div id="modal-backdrop" class="absolute inset-0 bg-ink/45 backdrop-blur-[2px]"></div>
+    <div id="modal-backdrop" class="absolute inset-0 bg-ink/45"></div>
 
     <div class="relative w-full max-w-lg rounded-xl border border-line bg-white shadow-xl">
         <div class="border-b border-line px-6 py-4">
@@ -120,8 +105,8 @@ require __DIR__ . '/../../includes/header.php';
             </p>
         </div>
 
-        <form id="user-form" class="space-y-4 px-6 py-5" novalidate>
-            <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+        <form id="user-form" class="space-y-4 px-6 py-5">
+            <input type="hidden" name="csrf_token" value="<?= e($auth->csrfToken()) ?>">
             <input type="hidden" name="id" id="user-id" value="">
 
             <div class="grid gap-4 sm:grid-cols-2">
@@ -195,7 +180,6 @@ require __DIR__ . '/../../includes/header.php';
                         id="password"
                         name="password"
                         type="password"
-                        autocomplete="new-password"
                         class="mt-2 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm
                                focus:border-teal focus:outline-none"
                     >
@@ -204,33 +188,30 @@ require __DIR__ . '/../../includes/header.php';
 
             <p id="password-hint" class="font-mono text-[11px] text-ink/45">Minimal 8 karakter.</p>
 
+            <!-- Muncul saat laboran mengedit akunnya sendiri -->
             <p
                 id="self-note"
                 class="hidden rounded-lg border-l-2 border-amber bg-amber/5 px-4 py-2.5 text-sm text-amber"
             >
-                Ini akun yang sedang kamu pakai. Role dan status dikunci agar kamu tidak
-                kehilangan akses.
+                Ini akun yang sedang kamu pakai. Role dan status dikunci agar kamu
+                tidak kehilangan akses.
             </p>
 
-            <p
-                id="form-error"
-                role="alert"
-                class="hidden rounded-lg border-l-2 border-rose bg-rose/5 px-4 py-2.5 text-sm text-rose"
-            ></p>
+            <p id="form-error" class="hidden rounded-lg border-l-2 border-rose bg-rose/5 px-4 py-2.5 text-sm text-rose"></p>
 
             <div class="flex items-center justify-end gap-2 border-t border-line pt-4">
                 <button
                     type="button"
                     id="btn-cancel"
                     class="rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-ink/70
-                           transition-colors hover:border-ink/30 hover:text-ink"
+                           hover:border-ink/30 hover:text-ink"
                 >Batal</button>
 
                 <button
                     type="submit"
                     id="btn-submit"
                     class="rounded-lg bg-teal px-4 py-2.5 text-sm font-semibold text-white
-                           transition-colors hover:bg-teal-deep disabled:opacity-60"
+                           hover:bg-teal-deep disabled:opacity-60"
                 >Simpan</button>
             </div>
         </form>
@@ -238,159 +219,167 @@ require __DIR__ . '/../../includes/header.php';
 </div>
 
 <script>
-    (function ($) {
-        'use strict';
-
+    jQuery(function ($) {
         const ENDPOINT = '<?= e(url('ajax/ajax_users.php')) ?>';
-        const CURRENT_USER_ID = <?= (int) $_SESSION['user_id'] ?>;
-        let currentQuery = '';
+        const MY_ID    = <?= (int) $_SESSION['user_id'] ?>;
+
         let searchTimer = null;
 
-        function escapeHtml(value) {
-            return String(value == null ? '' : value).replace(/[&<>"']/g, function (char) {
-                return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char];
-            });
+        // ------------------------------------------------------------------
+        // Fungsi bantu tampilan
+        // ------------------------------------------------------------------
+
+        // Mengamankan teks sebelum dimasukkan ke HTML.
+        function esc(text) {
+            return String(text === null || text === undefined ? '' : text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
         }
 
-        function roleBadge(role) {
-            return role === 'laboran'
-                ? '<span class="inline-flex rounded-full bg-teal-soft px-2.5 py-0.5 text-xs font-semibold text-teal-deep">Laboran</span>'
-                : '<span class="inline-flex rounded-full border border-line bg-paper px-2.5 py-0.5 text-xs font-medium text-ink/65">Peminjam</span>';
+        function labelRole(role) {
+            if (role === 'laboran') {
+                return '<span class="rounded-full bg-teal-soft px-2.5 py-0.5 text-xs font-semibold text-teal-deep">Laboran</span>';
+            }
+
+            return '<span class="rounded-full border border-line bg-paper px-2.5 py-0.5 text-xs font-medium text-ink/65">Peminjam</span>';
         }
 
-        function statusBadge(status) {
-            return status === 'aktif'
-                ? '<span class="inline-flex items-center gap-1.5 text-xs font-medium text-teal-deep">'
-                    + '<span class="h-1.5 w-1.5 rounded-full bg-teal"></span>Aktif</span>'
-                : '<span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber">'
-                    + '<span class="h-1.5 w-1.5 rounded-full bg-amber"></span>Nonaktif</span>';
+        function labelStatus(status) {
+            if (status === 'aktif') {
+                return '<span class="text-xs font-medium text-teal-deep">&#9679; Aktif</span>';
+            }
+
+            return '<span class="text-xs font-medium text-amber">&#9679; Nonaktif</span>';
         }
 
-        function renderUsers(users, total, query) {
+        // ------------------------------------------------------------------
+        // Menampilkan daftar user ke tabel
+        // ------------------------------------------------------------------
+        function tampilkanUser(users, total) {
             const $rows = $('#user-rows');
+
             $('#user-count').text(total + ' akun');
 
-            if (!users.length) {
+            // Kalau hasilnya kosong.
+            if (users.length === 0) {
                 $rows.html(
-                    '<tr><td colspan="5" class="px-5 py-12 text-center">'
-                    + '<p class="text-sm font-medium">Tidak ada user yang cocok.</p>'
-                    + '<p class="mt-1 text-sm text-ink/50">'
-                    + (query ? 'Coba kata kunci lain atau tambah user baru.' : 'Tambahkan user pertama lewat tombol di atas.')
-                    + '</p></td></tr>'
+                    '<tr><td colspan="5" class="px-5 py-12 text-center text-sm text-ink/50">' +
+                    'Tidak ada user yang cocok.' +
+                    '</td></tr>'
                 );
                 return;
             }
 
-            $rows.html(users.map(function (user) {
-                const isSelf = Number(user.id) === CURRENT_USER_ID;
+            let html = '';
 
-                return '<tr class="border-b border-line last:border-0 hover:bg-paper/70">'
-                    + '<td class="px-5 py-4">'
-                    + '<p class="font-medium">' + escapeHtml(user.nama)
-                    + (isSelf ? ' <span class="ml-1 rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-semibold text-teal-deep">Anda</span>' : '')
-                    + '</p>'
-                    + '<p class="mt-0.5 text-xs text-ink/50">' + escapeHtml(user.email) + '</p>'
-                    + '</td>'
-                    + '<td class="px-5 py-4 font-mono text-xs text-ink/70">' + escapeHtml(user.nrp_nip) + '</td>'
-                    + '<td class="px-5 py-4">' + roleBadge(user.role) + '</td>'
-                    + '<td class="px-5 py-4">' + statusBadge(user.status) + '</td>'
-                    + '<td class="px-5 py-4 text-right">'
-                    + '<button type="button" class="btn-edit rounded-lg border border-line px-3 py-1.5 '
-                    + 'text-xs font-medium text-ink/70 transition-colors hover:border-teal/40 hover:text-teal" '
-                    + 'data-id="' + Number(user.id) + '">Edit</button>'
-                    + '</td></tr>';
-            }).join(''));
+            users.forEach(function (user) {
+                const tandaSendiri = Number(user.id) === MY_ID
+                    ? ' <span class="rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-semibold text-teal-deep">Anda</span>'
+                    : '';
+
+                html +=
+                    '<tr class="border-b border-line last:border-0 hover:bg-paper/70">' +
+                        '<td class="px-5 py-4">' +
+                            '<p class="font-medium">' + esc(user.nama) + tandaSendiri + '</p>' +
+                            '<p class="mt-0.5 text-xs text-ink/50">' + esc(user.email) + '</p>' +
+                        '</td>' +
+                        '<td class="px-5 py-4 font-mono text-xs text-ink/70">' + esc(user.nrp_nip) + '</td>' +
+                        '<td class="px-5 py-4">' + labelRole(user.role) + '</td>' +
+                        '<td class="px-5 py-4">' + labelStatus(user.status) + '</td>' +
+                        '<td class="px-5 py-4 text-right">' +
+                            '<button type="button" class="btn-edit rounded-lg border border-line px-3 py-1.5 ' +
+                            'text-xs font-medium text-ink/70 hover:border-teal/40 hover:text-teal" ' +
+                            'data-id="' + Number(user.id) + '">Edit</button>' +
+                        '</td>' +
+                    '</tr>';
+            });
+
+            $rows.html(html);
         }
 
-        function loadUsers(query) {
-            $.getJSON(ENDPOINT, {action: 'list', q: query})
-                .done(function (response) {
-                    if (!response.success) {
-                        window.showToast(response.message || 'Gagal memuat user.', 'error');
+        // ------------------------------------------------------------------
+        // Mengambil data user dari server
+        // ------------------------------------------------------------------
+        function muatUser(keyword) {
+            $.getJSON(ENDPOINT, { action: 'list', q: keyword })
+                .done(function (res) {
+                    if (!res.success) {
+                        showToast(res.message, 'error');
                         return;
                     }
 
-                    renderUsers(response.data.users, response.data.total, response.data.q);
+                    tampilkanUser(res.data.users, res.data.total);
                 })
-                .fail(function (xhr) {
-                    const message = (xhr.responseJSON && xhr.responseJSON.message)
-                        || 'Gagal memuat data user.';
-                    window.showToast(message, 'error');
+                .fail(function () {
+                    showToast('Gagal memuat data user.', 'error');
                 });
         }
 
-        function setModalMode(mode) {
-            const isEdit = mode === 'edit';
-
-            $('#modal-title').text(isEdit ? 'Edit user' : 'Tambah user');
-            $('#modal-desc').text(isEdit
-                ? 'Perbarui data, role, atau status akun.'
-                : 'Buat akun baru untuk laboran atau peminjam.');
-            $('#password').prop('required', !isEdit);
-            $('#password-hint').text(isEdit
-                ? 'Kosongkan jika password tidak diubah.'
-                : 'Minimal 8 karakter.');
+        // ------------------------------------------------------------------
+        // Buka / tutup modal
+        // ------------------------------------------------------------------
+        function bukaModal(judul, deskripsi) {
+            $('#modal-title').text(judul);
+            $('#modal-desc').text(deskripsi);
+            $('#form-error').addClass('hidden').text('');
+            $('#user-modal').removeClass('hidden').addClass('flex');
         }
 
-        /**
-         * Akun yang sedang dipakai tidak boleh diturunkan role atau
-         * dinonaktifkan. Opsi lain dinonaktifkan agar nilai tetap ikut
-         * terkirim saat form diserialisasi.
-         */
-        function lockSelfFields(isSelf) {
+        function tutupModal() {
+            $('#user-modal').addClass('hidden').removeClass('flex');
+        }
+
+        function kosongkanForm() {
+            document.getElementById('user-form').reset();
+            $('#user-id').val('');
+            $('#form-error').addClass('hidden').text('');
+        }
+
+        // Kunci role & status saat mengedit akun sendiri.
+        function kunciAkunSendiri(isSelf) {
             $('#role option, #status option').prop('disabled', false);
 
             if (isSelf) {
-                $('#role option').filter(function () {
-                    return this.value !== 'laboran';
-                }).prop('disabled', true);
-
-                $('#status option').filter(function () {
-                    return this.value !== 'aktif';
-                }).prop('disabled', true);
+                $('#role option[value="peminjam"]').prop('disabled', true);
+                $('#status option[value="nonaktif"]').prop('disabled', true);
             }
 
             $('#self-note').toggleClass('hidden', !isSelf);
         }
 
-        function openModal(mode) {
-            $('#form-error').addClass('hidden').text('');
-            setModalMode(mode);
-            $('#user-modal').removeClass('hidden').addClass('flex');
-            setTimeout(function () {
-                $('#nrp_nip').trigger('focus');
-            }, 30);
-        }
-
-        function closeModal() {
-            $('#user-modal').addClass('hidden').removeClass('flex');
-        }
-
-        function resetForm() {
-            $('#user-form')[0].reset();
-            $('#user-id').val('');
-            $('#form-error').addClass('hidden').text('');
-        }
-
+        // ------------------------------------------------------------------
+        // Tombol tambah user
+        // ------------------------------------------------------------------
         $('#btn-add').on('click', function () {
-            resetForm();
-            lockSelfFields(false);
-            openModal('create');
+            kosongkanForm();
+            kunciAkunSendiri(false);
+
+            $('#password').prop('required', true);
+            $('#password-hint').text('Minimal 8 karakter.');
+
+            bukaModal('Tambah user', 'Buat akun baru untuk laboran atau peminjam.');
+            $('#nrp_nip').trigger('focus');
         });
 
+        // ------------------------------------------------------------------
+        // Tombol edit user
+        // ------------------------------------------------------------------
         $('#user-rows').on('click', '.btn-edit', function () {
             const id = $(this).data('id');
 
-            $.getJSON(ENDPOINT, {action: 'get', id: id})
-                .done(function (response) {
-                    if (!response.success) {
-                        window.showToast(response.message || 'Gagal memuat user.', 'error');
+            $.getJSON(ENDPOINT, { action: 'get', id: id })
+                .done(function (res) {
+                    if (!res.success) {
+                        showToast(res.message, 'error');
                         return;
                     }
 
-                    const user = response.data.user;
+                    const user = res.data.user;
 
-                    resetForm();
+                    kosongkanForm();
+
                     $('#user-id').val(user.id);
                     $('#nrp_nip').val(user.nrp_nip);
                     $('#nama').val(user.nama);
@@ -398,22 +387,29 @@ require __DIR__ . '/../../includes/header.php';
                     $('#role').val(user.role);
                     $('#status').val(user.status);
 
-                    lockSelfFields(Number(user.id) === CURRENT_USER_ID);
-                    openModal('edit');
+                    $('#password').prop('required', false);
+                    $('#password-hint').text('Kosongkan jika password tidak diubah.');
+
+                    kunciAkunSendiri(Number(user.id) === MY_ID);
+
+                    bukaModal('Edit user', 'Perbarui data, role, atau status akun.');
                 })
                 .fail(function () {
-                    window.showToast('Gagal memuat detail user.', 'error');
+                    showToast('Gagal memuat detail user.', 'error');
                 });
         });
 
+        // ------------------------------------------------------------------
+        // Simpan form (tambah atau edit)
+        // ------------------------------------------------------------------
         $('#user-form').on('submit', function (event) {
             event.preventDefault();
 
-            const id = $('#user-id').val();
+            const id     = $('#user-id').val();
             const action = id ? 'update' : 'create';
-            const $submit = $('#btn-submit');
+            const $btn   = $('#btn-submit');
 
-            $submit.prop('disabled', true).text('Menyimpan…');
+            $btn.prop('disabled', true).text('Menyimpan...');
 
             $.ajax({
                 url: ENDPOINT,
@@ -421,45 +417,48 @@ require __DIR__ . '/../../includes/header.php';
                 dataType: 'json',
                 data: $(this).serialize() + '&action=' + action,
             })
-                .done(function (response) {
-                    if (!response.success) {
-                        $('#form-error').removeClass('hidden').text(response.message);
+                .done(function (res) {
+                    if (!res.success) {
+                        $('#form-error').removeClass('hidden').text(res.message);
                         return;
                     }
 
-                    closeModal();
-                    window.showToast(response.message, 'ok');
-                    loadUsers(currentQuery);
+                    tutupModal();
+                    showToast(res.message, 'ok');
+                    muatUser($('#search').val().trim());
                 })
                 .fail(function (xhr) {
-                    const message = (xhr.responseJSON && xhr.responseJSON.message)
-                        || 'Gagal menyimpan data. Coba lagi.';
-                    $('#form-error').removeClass('hidden').text(message);
+                    const pesan = xhr.responseJSON ? xhr.responseJSON.message : 'Gagal menyimpan data.';
+                    $('#form-error').removeClass('hidden').text(pesan);
                 })
                 .always(function () {
-                    $submit.prop('disabled', false).text('Simpan');
+                    $btn.prop('disabled', false).text('Simpan');
                 });
         });
 
+        // ------------------------------------------------------------------
+        // Pencarian langsung saat mengetik (tanpa reload)
+        // ------------------------------------------------------------------
         $('#search').on('input', function () {
-            const value = $(this).val().trim();
+            const keyword = $(this).val().trim();
 
             clearTimeout(searchTimer);
             searchTimer = setTimeout(function () {
-                currentQuery = value;
-                loadUsers(currentQuery);
+                muatUser(keyword);
             }, 250);
         });
 
-        $('#btn-cancel, #modal-backdrop').on('click', closeModal);
+        // Tutup modal lewat tombol batal, klik latar, atau tombol Escape.
+        $('#btn-cancel, #modal-backdrop').on('click', tutupModal);
 
         $(document).on('keydown', function (event) {
-            if (event.key === 'Escape' && !$('#user-modal').hasClass('hidden')) {
-                closeModal();
+            if (event.key === 'Escape') {
+                tutupModal();
             }
         });
 
-        loadUsers(currentQuery);
-    })(jQuery);
+        // Muat data saat halaman pertama kali dibuka.
+        muatUser('');
+    });
 </script>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>
