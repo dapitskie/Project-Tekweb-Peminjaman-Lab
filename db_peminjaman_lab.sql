@@ -2,17 +2,22 @@
 -- Database  : db_peminjaman_lab
 -- Proyek    : Sistem Informasi Peminjaman Ruangan & Alat Laboratorium
 -- Mata Kuliah: Teknologi Web - Kelompok A
--- Subtahap  : 1.1 - Inisialisasi Proyek & Tabel users
+-- Cakupan   : Skema dari Subtahap 1.1 (tabel users) + data dummy.
+--             Dipakai juga oleh Subtahap 1.2 (classes/Auth.php & User.php);
+--             1.2 tidak menambah tabel/kolom baru.
 --
 -- Cara pakai:
 --   1. Jalankan MySQL (Laragon/XAMPP).
 --   2. Import file ini melalui phpMyAdmin, atau lewat terminal:
 --      mysql -u root -p < db_peminjaman_lab.sql
+--   3. Script aman dijalankan berulang (tidak menduplikasi data dummy).
 --
 -- Akun dummy untuk pengujian:
 --   - Laboran  : laboran@simlab.test  / laboran123
 --   - Peminjam : peminjam@simlab.test / peminjam123
 -- =====================================================================
+
+SET NAMES utf8mb4;
 
 CREATE DATABASE IF NOT EXISTS db_peminjaman_lab
     DEFAULT CHARACTER SET utf8mb4

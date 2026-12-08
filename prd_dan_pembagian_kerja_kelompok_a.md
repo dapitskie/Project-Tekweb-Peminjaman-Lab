@@ -107,9 +107,9 @@ Login Session,       Ruang Lab &       Peminjaman         Pengembalian,
   * ✅ Membuat struktur folder proyek (`config/`, `classes/`, `ajax/`, `views/`, `includes/`).
   * ✅ Membuat database `db_peminjaman_lab` dan tabel `users` lengkap dengan 2 akun *dummy* awal (`1 laboran` dan `1 peminjam`) agar bisa langsung dites.
   * ✅ Membuat `config/Database.php` berisi *class* koneksi MySQL berbasis OOP (PDO/MySQLi).
-* **Subtahap 1.2 — Backend PHP OOP (`Auth.php` & `User.php`)**
-  * Membuat `classes/Auth.php` dengan *method* `login()`, `register()`, `checkSession()`, `checkRole()`, dan `logout()`.
-  * Membuat `classes/User.php` dengan *method* `getAllUsers()`, `createUser()`, `updateUser()` (termasuk ubah role dan status `aktif`/`nonaktif`), serta pencarian user.
+* **Subtahap 1.2 — Backend PHP OOP (`Auth.php` & `User.php`)** — ✅ **SELESAI**
+  * ✅ Membuat `classes/Auth.php` dengan *method* `login()`, `register()`, `checkSession()`, `checkRole()`, dan `logout()`.
+  * ✅ Membuat `classes/User.php` dengan *method* `getAllUsers()`, `createUser()`, `updateUser()` (termasuk ubah role dan status `aktif`/`nonaktif`), serta pencarian user.
 * **Subtahap 1.3 — Template UI Global & Halaman Autentikasi**
   * Membuat `includes/header.php` (memuat CDN Tailwind CSS dan CDN jQuery) serta `includes/sidebar.php` (navigasi menu dinamis mengikuti `$_SESSION['role']`).
   * Membuat halaman `views/auth/login.php` dan `views/auth/register.php` dengan styling Tailwind CSS.
@@ -208,7 +208,7 @@ Legenda: ✅ Selesai · 🔄 Sedang dikerjakan · ⬜ Belum mulai
 | Subtahap | Penanggung Jawab | Status | Keterangan / Bukti |
 | :--- | :--- | :---: | :--- |
 | **1.1** — Inisialisasi Proyek & Tabel `users` | Brian David | ✅ | Struktur folder, `config/Database.php`, database `db_peminjaman_lab` + tabel `users` (2 akun dummy, hash bcrypt), `db_peminjaman_lab.sql`. Terverifikasi koneksi & `password_verify()`. |
-| **1.2** — Backend PHP OOP (`Auth.php` & `User.php`) | Brian David | ⬜ | Belum mulai. |
+| **1.2** — Backend PHP OOP (`Auth.php` & `User.php`) | Brian David | ✅ | `classes/Auth.php` (login via email/NRP, register role peminjam, checkSession, checkRole, logout) dan `classes/User.php` (getAllUsers, searchUsers, getUserById, createUser, updateUser, cek duplikat). Terverifikasi 40 skenario tes: 40 PASS. |
 | **1.3** — Template UI Global & Halaman Autentikasi | Brian David | ⬜ | Belum mulai. |
 | **1.4** — Fitur CRUD User (jQuery AJAX) | Brian David | ⬜ | Belum mulai. |
 | **2.1 – 2.2** — Tabel & Class OOP Inventaris | Raymond | ⬜ | Belum mulai. |
