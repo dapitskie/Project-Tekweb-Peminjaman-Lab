@@ -19,6 +19,9 @@ class User
     /** Field yang wajib ada pada setiap data user. */
     private const REQUIRED_FIELDS = ['nrp_nip', 'nama', 'email', 'role', 'status'];
 
+    /** Panjang minimal password yang diizinkan. */
+    private const MIN_PASSWORD_LENGTH = 8;
+
     public function __construct()
     {
         $this->db = Database::getInstance()->getConnection();
@@ -208,6 +211,14 @@ class User
 
         if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
             throw new InvalidArgumentException('Format email tidak valid.');
+        }
+
+        $password = (string) ($data['password'] ?? '');
+
+        if ($password !== '' && strlen($password) < self::MIN_PASSWORD_LENGTH) {
+            throw new InvalidArgumentException(
+                'Password minimal ' . self::MIN_PASSWORD_LENGTH . ' karakter.'
+            );
         }
     }
 

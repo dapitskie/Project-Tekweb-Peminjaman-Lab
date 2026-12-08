@@ -34,7 +34,7 @@ class Auth
         }
 
         $stmt = $this->db->prepare(
-            'SELECT id, nama, email, password, role, status
+            'SELECT id, nrp_nip, nama, email, password, role, status
              FROM users
              WHERE email = :email OR nrp_nip = :nrp_nip
              LIMIT 1'
@@ -119,6 +119,62 @@ class Auth
     }
 
     /**
+     * Menyegarkan data user di session setelah akunnya sendiri diubah
+     * (misalnya nama atau email). Akun nonaktif langsung di-logout.
+     */
+    public function refreshSession(): void
+    {
+        if (!isset($_SESSION['user_id'])) {
+            return;
+        }
+
+        $stmt = $this->db->prepare(
+            'SELECT id, nrp_nip, nama, email, role, status
+             FROM users
+             WHERE id = :id
+             LIMIT 1'
+        );
+        $stmt->execute(['id' => (int) $_SESSION['user_id']]);
+
+        $user = $stmt->fetch();
+
+        if ($user === false || $user['status'] !== 'aktif') {
+            $this->logout();
+            return;
+        }
+
+        $_SESSION['nrp_nip'] = (string) $user['nrp_nip'];
+        $_SESSION['nama']    = (string) $user['nama'];
+        $_SESSION['email']   = (string) $user['email'];
+        $_SESSION['role']    = (string) $user['role'];
+    }
+
+    /**
+     * Mengambil token CSRF untuk session aktif.
+     */
+    public function csrfToken(): string
+    {
+        $this->startSession();
+
+        if (empty($_SESSION['csrf_token'])) {
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        }
+
+        return $_SESSION['csrf_token'];
+    }
+
+    /**
+     * Memverifikasi token CSRF dari form atau header AJAX.
+     */
+    public function verifyCsrf(?string $token): bool
+    {
+        return is_string($token)
+            && $token !== ''
+            && isset($_SESSION['csrf_token'])
+            && hash_equals($_SESSION['csrf_token'], $token);
+    }
+
+    /**
      * Menghapus data session dan cookie session.
      */
     public function logout(): void
@@ -177,6 +233,7 @@ class Auth
         session_regenerate_id(true);
 
         $_SESSION['user_id'] = (int) $user['id'];
+        $_SESSION['nrp_nip'] = (string) $user['nrp_nip'];
         $_SESSION['nama']    = (string) $user['nama'];
         $_SESSION['email']   = (string) $user['email'];
         $_SESSION['role']    = (string) $user['role'];

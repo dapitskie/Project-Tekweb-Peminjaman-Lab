@@ -51,7 +51,8 @@ Struktur database dirancang saling terhubung agar mendukung pengerjaan berantai 
 ```text
 sistem-peminjaman-lab/
 ├── config/
-│   └── Database.php            # Class koneksi MySQL OOP (Tahap 1 - Brian)
+│   ├── Database.php            # Class koneksi MySQL OOP (Tahap 1 - Brian)
+│   └── helpers.php             # Helper url() & e() untuk semua view (Tahap 1 - Brian)
 ├── classes/
 │   ├── Auth.php                # Class login, register, cek session & role (Tahap 1 - Brian)
 │   ├── User.php                # Class CRUD data pengguna (Tahap 1 - Brian)
@@ -64,14 +65,16 @@ sistem-peminjaman-lab/
 │   ├── ajax_cart_loan.php      # Endpoint AJAX keranjang & submit transaksi (Tahap 3 - Jefferson)
 │   └── ajax_return_report.php  # Endpoint AJAX approval & pengembalian (Tahap 4 - Reynardo)
 ├── views/
-│   ├── auth/                   # login.php, register.php (Tahap 1 - Brian)
+│   ├── auth/                   # login.php, register.php, logout.php (Tahap 1 - Brian)
 │   ├── users/                  # index.php manajemen user (Tahap 1 - Brian)
 │   ├── inventory/              # labs.php, equipments.php (Tahap 2 - Raymond)
 │   ├── loans/                  # create_loan.php, my_loans.php (Tahap 3 - Jefferson)
 │   └── approvals/              # manage_loans.php, dashboard.php (Tahap 4 - Reynardo)
 ├── includes/
 │   ├── header.php              # Load Tailwind CSS CDN & jQuery CDN (Tahap 1 - Brian)
-│   └── sidebar.php             # Navigasi dinamis sesuai $_SESSION['role'] (Tahap 1 - Brian)
+│   ├── sidebar.php             # Navigasi dinamis sesuai $_SESSION['role'] (Tahap 1 - Brian)
+│   └── footer.php              # Penutup layout & toast global (Tahap 1 - Brian)
+├── index.php                   # Beranda setelah login, konten per role (Tahap 1 - Brian)
 └── db_peminjaman_lab.sql       # File export SQL untuk dikumpulkan di Lentera
 ```
 
@@ -110,12 +113,15 @@ Login Session,       Ruang Lab &       Peminjaman         Pengembalian,
 * **Subtahap 1.2 — Backend PHP OOP (`Auth.php` & `User.php`)** — ✅ **SELESAI**
   * ✅ Membuat `classes/Auth.php` dengan *method* `login()`, `register()`, `checkSession()`, `checkRole()`, dan `logout()`.
   * ✅ Membuat `classes/User.php` dengan *method* `getAllUsers()`, `createUser()`, `updateUser()` (termasuk ubah role dan status `aktif`/`nonaktif`), serta pencarian user.
-* **Subtahap 1.3 — Template UI Global & Halaman Autentikasi**
-  * Membuat `includes/header.php` (memuat CDN Tailwind CSS dan CDN jQuery) serta `includes/sidebar.php` (navigasi menu dinamis mengikuti `$_SESSION['role']`).
-  * Membuat halaman `views/auth/login.php` dan `views/auth/register.php` dengan styling Tailwind CSS.
-* **Subtahap 1.4 — Fitur CRUD User (jQuery AJAX) & Serah Terima Rantai 1**
-  * Membuat `ajax/ajax_users.php` dan halaman `views/users/index.php` yang memuat **tampilan tabel** (dengan *live search* AJAX), **form input** tambah user baru, dan **form edit** user.
-  * **Checklist Estafet ke Raymond:** Memastikan koneksi `Database.php` dan proteksi session role `laboran` sudah berjalan tanpa error.
+* **Subtahap 1.3 — Template UI Global & Halaman Autentikasi** — ✅ **SELESAI**
+  * ✅ Membuat `includes/header.php` (memuat CDN Tailwind CSS dan CDN jQuery) serta `includes/sidebar.php` (navigasi menu dinamis mengikuti `$_SESSION['role']`).
+  * ✅ Membuat halaman `views/auth/login.php` dan `views/auth/register.php` dengan styling Tailwind CSS.
+  * ✅ Tambahan pendukung: `includes/footer.php` (toast global), `config/helpers.php` (`url()` & `e()`), `index.php` (beranda per role), `views/auth/logout.php`, serta token CSRF di semua form.
+* **Subtahap 1.4 — Fitur CRUD User (jQuery AJAX) & Serah Terima Rantai 1** — ✅ **SELESAI**
+  * ✅ Membuat `ajax/ajax_users.php` dan halaman `views/users/index.php` yang memuat **tampilan tabel** (dengan *live search* AJAX), **form input** tambah user baru, dan **form edit** user.
+  * ✅ Aksi AJAX: `list` (+`q` pencarian), `get`, `create`, `update`; balasan JSON seragam + kode status 200/201/400/403/404/419/422/500.
+  * ✅ Pengamanan: CSRF pada aksi tulis, validasi role/status, dan akun yang sedang dipakai tidak bisa diturunkan role atau dinonaktifkan.
+  * ✅ **Checklist Estafet ke Raymond:** koneksi `Database.php` dan proteksi session role `laboran` sudah berjalan tanpa error. Terverifikasi 59 skenario tes HTTP end-to-end: 59 PASS.
 
 ---
 
@@ -209,8 +215,8 @@ Legenda: ✅ Selesai · 🔄 Sedang dikerjakan · ⬜ Belum mulai
 | :--- | :--- | :---: | :--- |
 | **1.1** — Inisialisasi Proyek & Tabel `users` | Brian David | ✅ | Struktur folder, `config/Database.php`, database `db_peminjaman_lab` + tabel `users` (2 akun dummy, hash bcrypt), `db_peminjaman_lab.sql`. Terverifikasi koneksi & `password_verify()`. |
 | **1.2** — Backend PHP OOP (`Auth.php` & `User.php`) | Brian David | ✅ | `classes/Auth.php` (login via email/NRP, register role peminjam, checkSession, checkRole, logout) dan `classes/User.php` (getAllUsers, searchUsers, getUserById, createUser, updateUser, cek duplikat). Terverifikasi 40 skenario tes: 40 PASS. |
-| **1.3** — Template UI Global & Halaman Autentikasi | Brian David | ⬜ | Belum mulai. |
-| **1.4** — Fitur CRUD User (jQuery AJAX) | Brian David | ⬜ | Belum mulai. |
+| **1.3** — Template UI Global & Halaman Autentikasi | Brian David | ✅ | `includes/header.php` (Tailwind + jQuery CDN, token desain), `includes/sidebar.php` (menu per role, responsif), `includes/footer.php`, `views/auth/login.php`, `views/auth/register.php`, `views/auth/logout.php`, `config/helpers.php`, `index.php`. Form memakai CSRF + `password_verify`. |
+| **1.4** — Fitur CRUD User (jQuery AJAX) | Brian David | ✅ | `ajax/ajax_users.php` (list/search/get/create/update, khusus laboran, CSRF untuk aksi tulis, validasi role/status, JSON + status code) dan `views/users/index.php` (tabel, live search 250ms, modal tambah/edit, badge role & status, penanda akun sendiri, toast). Terverifikasi 59 skenario tes HTTP end-to-end: 59 PASS. Rantai 1 siap diserahkan ke Raymond. |
 | **2.1 – 2.2** — Tabel & Class OOP Inventaris | Raymond | ⬜ | Belum mulai. |
 | **2.3 – 2.4** — AJAX & UI CRUD Lab/Alat | Raymond | ⬜ | Belum mulai. |
 | **3.1 – 3.2** — Tabel & Class OOP Transaksi | Jefferson | ⬜ | Belum mulai. |
