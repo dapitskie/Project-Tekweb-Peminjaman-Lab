@@ -134,7 +134,7 @@ Login Session,       Ruang Lab &       Peminjaman         Pengembalian,
 * **Subtahap 2.2 — Backend PHP OOP (`LabInventory.php`)** — ✅ **SELESAI**
   * Membuat `classes/LabInventory.php` yang mewarisi/memanggil `Database.php`.
   * Menulis *method* CRUD ruangan lab (`getLabs()`, `addLab()`, `updateLab()`, `deleteLab()`) dan CRUD alat (`getEquipments()`, `addEquipment()`, `updateEquipment()`, `deleteEquipment()`), termasuk logika penyesuaian `stok_tersedia` saat `stok_total` diedit.
-* **Subtahap 2.3 — Endpoint AJAX Master Data (`ajax_inventory.php`)**
+* **Subtahap 2.3 — Endpoint AJAX Master Data (`ajax_inventory.php`)** — ✅ **SELESAI**
   * Membuat `ajax/ajax_inventory.php` untuk melayani *request* tambah, edit, hapus, serta filter pencarian berdasarkan kategori alat atau status ruangan (`tersedia`/`maintenance`) tanpa *reload* halaman.
 * **Subtahap 2.4 — UI Manajemen Lab & Alat + Serah Terima Rantai 2**
   * Membuat `views/inventory/labs.php` dan `views/inventory/equipments.php` yang masing-masing dilengkapi **tampilan tabel**, **form input data**, dan **form edit data** via modal/inline form jQuery.
