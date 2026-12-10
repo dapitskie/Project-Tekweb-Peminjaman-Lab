@@ -128,7 +128,7 @@ Login Session,       Ruang Lab &       Peminjaman         Pengembalian,
 ### Tahap 2: Raymond Chandler Gunawan (`C14250121`)
 **Fokus:** Master Data Ruangan Lab & Inventaris Alat Praktikum
 
-* **Subtahap 2.1 — Skema Tabel `labs` & `equipments`**
+* **Subtahap 2.1 — Skema Tabel `labs` & `equipments`** — ✅ **SELESAI**
   * Menambahkan tabel `labs` dan `equipments` ke dalam database `db_peminjaman_lab`.
   * Mengisi minimal 3 data ruangan lab dan 5 data alat praktikum sebagai data awal pengujian.
 * **Subtahap 2.2 — Backend PHP OOP (`LabInventory.php`)**

@@ -5,6 +5,7 @@
 -- Cakupan   : Skema dari Subtahap 1.1 (tabel users) + data dummy.
 --             Dipakai juga oleh Subtahap 1.2 (classes/Auth.php & User.php);
 --             1.2 tidak menambah tabel/kolom baru.
+--             Subtahap 2.1 menambahkan tabel labs & equipments + data awal.
 --
 -- Cara pakai:
 --   1. Jalankan MySQL (Laragon/XAMPP).
@@ -64,3 +65,62 @@ ON DUPLICATE KEY UPDATE
     password = VALUES(password),
     role     = VALUES(role),
     status   = VALUES(status);
+
+-- ---------------------------------------------------------------------
+-- Tabel labs (Tahap 2)
+-- Master data ruangan laboratorium.
+-- status: "tersedia" atau "maintenance".
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS labs (
+    id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    kode_lab   VARCHAR(20)  NOT NULL,
+    nama_lab   VARCHAR(100) NOT NULL,
+    lokasi     VARCHAR(150) NOT NULL DEFAULT '',
+    kapasitas  INT UNSIGNED NOT NULL DEFAULT 0,
+    status     ENUM('tersedia', 'maintenance') NOT NULL DEFAULT 'tersedia',
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_labs_kode_lab (kode_lab)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- Tabel equipments (Tahap 2)
+-- Master data peralatan praktikum.
+-- stok_total    : total alat yang dimiliki lab.
+-- stok_tersedia : alat yang bisa dipinjam sekarang.
+-- kondisi       : kondisi umum alat, contohnya "baik".
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS equipments (
+    id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    kode_alat     VARCHAR(30)  NOT NULL,
+    nama_alat     VARCHAR(100) NOT NULL,
+    kategori      VARCHAR(60)  NOT NULL DEFAULT '',
+    stok_total    INT UNSIGNED NOT NULL DEFAULT 0,
+    stok_tersedia INT UNSIGNED NOT NULL DEFAULT 0,
+    kondisi       VARCHAR(50)  NOT NULL DEFAULT 'baik',
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_equipments_kode_alat (kode_alat)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- Data awal Tahap 2
+-- Minimal 3 ruangan lab + 5 alat praktikum.
+-- INSERT IGNORE supaya script aman dijalankan berulang
+-- dan tidak menimpa perubahan data yang sudah ada.
+-- ---------------------------------------------------------------------
+INSERT IGNORE INTO labs (kode_lab, nama_lab, lokasi, kapasitas, status)
+VALUES
+    ('LAB-01', 'Laboratorium Komputer', 'Gedung A Lt. 1', 30, 'tersedia'),
+    ('LAB-02', 'Laboratorium Fisika',   'Gedung B Lt. 2', 24, 'tersedia'),
+    ('LAB-03', 'Laboratorium Kimia',    'Gedung B Lt. 3', 20, 'maintenance');
+
+INSERT IGNORE INTO equipments (kode_alat, nama_alat, kategori, stok_total, stok_tersedia, kondisi)
+VALUES
+    ('ALT-001', 'Osiloskop',           'Elektronika', 5,  5,  'baik'),
+    ('ALT-002', 'Multimeter Digital',  'Elektronika', 10, 10, 'baik'),
+    ('ALT-003', 'Mikroskop',           'Biologi',     4,  4,  'baik'),
+    ('ALT-004', 'Neraca Analytical',   'Kimia',       3,  3,  'baik'),
+    ('ALT-005', 'Kit Rangkaian Listrik', 'Elektronika', 8, 8, 'baik');
