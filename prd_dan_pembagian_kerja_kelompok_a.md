@@ -136,7 +136,7 @@ Login Session,       Ruang Lab &       Peminjaman         Pengembalian,
   * Menulis *method* CRUD ruangan lab (`getLabs()`, `addLab()`, `updateLab()`, `deleteLab()`) dan CRUD alat (`getEquipments()`, `addEquipment()`, `updateEquipment()`, `deleteEquipment()`), termasuk logika penyesuaian `stok_tersedia` saat `stok_total` diedit.
 * **Subtahap 2.3 — Endpoint AJAX Master Data (`ajax_inventory.php`)** — ✅ **SELESAI**
   * Membuat `ajax/ajax_inventory.php` untuk melayani *request* tambah, edit, hapus, serta filter pencarian berdasarkan kategori alat atau status ruangan (`tersedia`/`maintenance`) tanpa *reload* halaman.
-* **Subtahap 2.4 — UI Manajemen Lab & Alat + Serah Terima Rantai 2**
+* **Subtahap 2.4 — UI Manajemen Lab & Alat + Serah Terima Rantai 2** — ✅ **SELESAI**
   * Membuat `views/inventory/labs.php` dan `views/inventory/equipments.php` yang masing-masing dilengkapi **tampilan tabel**, **form input data**, dan **form edit data** via modal/inline form jQuery.
   * **Checklist Estafet ke Jefferson:** Memastikan data ruangan berstatus `tersedia` dan alat dengan `stok_tersedia > 0` siap dibaca untuk katalog transaksi.
 
@@ -220,7 +220,7 @@ Legenda: ✅ Selesai · 🔄 Sedang dikerjakan · ⬜ Belum mulai
 
 > **Catatan refactor:** seluruh kode Tahap 1 sudah dirapikan dengan gaya yang mudah dibaca pemula — komentar Bahasa Indonesia, alur `if` sederhana (bukan `switch`/closure bertingkat), nama variabel deskriptif, dan tanpa type declaration yang membuat bingung. Perilaku aplikasi tidak berubah; 63 tes E2E tetap PASS.
 | **2.1 – 2.2** — Tabel & Class OOP Inventaris | Raymond | ✅ | Tabel `labs` + `equipments`, seed 3 ruangan + 5 alat, `LabInventory.php` (CRUD labs/equipments, pencarian/filter, penyesuaian `stok_tersedia`, validasi + kode unik + kapasitas/stok non-negatif + status ENUM). Terverifikasi 29 skenario tes unit: 29 PASS. |
-| **2.3 – 2.4** — AJAX & UI CRUD Lab/Alat | Raymond | ⬜ | Belum mulai. |
+| **2.3 – 2.4** — AJAX & UI CRUD Lab/Alat | Raymond | ✅ | `ajax_inventory.php`, `views/inventory/labs.php`, `views/inventory/equipments.php`, menu sidebar laboran. Modal tambah/edit + hapus + pencarian + filter kategori/status via jQuery AJAX. Checklist Rantai 2: ruangan `tersedia` + alat `stok_tersedia > 0` siap untuk katalog; halaman & JS tervalidasi, SQL rebuild bersih. |
 | **3.1 – 3.2** — Tabel & Class OOP Transaksi | Jefferson | ⬜ | Belum mulai. |
 | **3.3 – 3.4** — AJAX & UI POS Peminjaman | Jefferson | ⬜ | Belum mulai. |
 | **4.1 – 4.2** — Class OOP Approval & AJAX Return | Reynardo | ⬜ | Belum mulai. |

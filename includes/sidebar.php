@@ -22,8 +22,10 @@ $role = $_SESSION['role'];
 // Menu disimpan dalam array. Tiap item berisi: label, alamat file, ikon, dan kunci.
 if ($role === 'laboran') {
     $menu = [
-        ['label' => 'Beranda',     'link' => 'index.php',             'icon' => 'grid',  'key' => 'home'],
-        ['label' => 'Kelola user', 'link' => 'views/users/index.php', 'icon' => 'users', 'key' => 'users'],
+        ['label' => 'Beranda',       'link' => 'index.php',                      'icon' => 'grid',      'key' => 'home'],
+        ['label' => 'Kelola user',   'link' => 'views/users/index.php',          'icon' => 'users',     'key' => 'users'],
+        ['label' => 'Ruangan lab',   'link' => 'views/inventory/labs.php',       'icon' => 'lab',       'key' => 'labs'],
+        ['label' => 'Inventaris alat', 'link' => 'views/inventory/equipments.php', 'icon' => 'equipment', 'key' => 'equipments'],
     ];
 } else {
     $menu = [
@@ -33,8 +35,10 @@ if ($role === 'laboran') {
 
 // Gambar ikon (path SVG) supaya tidak perlu library ikon tambahan.
 $icons = [
-    'grid'  => 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
-    'users' => 'M8 11a3 3 0 100-6 3 3 0 000 6zM2 20a6 6 0 0112 0M16 11a3 3 0 100-6M17 20a6 6 0 00-3-5.2',
+    'grid'      => 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+    'users'     => 'M8 11a3 3 0 100-6 3 3 0 000 6zM2 20a6 6 0 0112 0M16 11a3 3 0 100-6M17 20a6 6 0 00-3-5.2',
+    'lab'       => 'M9 3h6M10 3v6L5 18a2 2 0 002 3h10a2 2 0 002-3L14 9V3M7.5 14h9',
+    'equipment' => 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10',
 ];
 
 $roleLabel = $role === 'laboran' ? 'Laboran' : 'Peminjam';
