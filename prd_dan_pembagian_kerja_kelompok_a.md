@@ -42,7 +42,7 @@ Struktur database dirancang saling terhubung agar mendukung pengerjaan berantai 
 | **`users`** | `id`, `nrp_nip`, `nama`, `email`, `password`, `role` (`laboran`/`peminjam`), `status` (`aktif`/`nonaktif`) | Menyimpan akun & role untuk autentikasi session (Tahap 1). |
 | **`labs`** | `id`, `kode_lab`, `nama_lab`, `lokasi`, `kapasitas`, `status` (`tersedia`/`maintenance`) | Master data ruangan laboratorium (Tahap 2). |
 | **`equipments`** | `id`, `kode_alat`, `nama_alat`, `kategori`, `stok_total`, `stok_tersedia`, `kondisi` | Master data peralatan praktikum di lab (Tahap 2). |
-| **`loans`** | `id`, `kode_transaksi`, `user_id`, `lab_id` (nullable), `approved_by` (nullable), `tgl_pinjam`, `jam_mulai`, `jam_selesai`, `keperluan`, `status` (`pending`/`disetujui`/`ditolak`/`selesai`) | Header transaksi peminjaman ala struk POS (Tahap 3 & 4). |
+| **`loans`** | `id`, `kode_transaksi`, `user_id`, `lab_id` (nullable), `approved_by` (nullable), `tgl_pinjam`, `jam_mulai`, `jam_selesai`, `keperluan`, `status` (`pending`/`disetujui`/`ditolak`/`selesai`), `catatan_laboran`, `tgl_kembali` (nullable) | Header transaksi peminjaman ala struk POS (Tahap 3 & 4). |
 | **`loan_details`** | `id`, `loan_id`, `equipment_id`, `jumlah_pinjam`, `kondisi_kembali`, `catatan_kembali` | Detail item alat yang dipinjam dalam satu transaksi `loans` (Tahap 3 & 4). |
 
 ---
@@ -145,16 +145,16 @@ Login Session,       Ruang Lab &       Peminjaman         Pengembalian,
 ### Tahap 3: Jefferson Wijaya (`C14250027`)
 **Fokus:** Transaksi Peminjaman Ala POS (Keranjang Multi-Item)
 
-* **Subtahap 3.1 — Skema Tabel Transaksi (`loans` & `loan_details`)**
+* **Subtahap 3.1 — Skema Tabel Transaksi (`loans` & `loan_details`)** — ✅ **SELESAI**
   * Membuat tabel `loans` (header transaksi dengan `lab_id` *nullable*) dan `loan_details` (rincian banyak alat dalam 1 transaksi) beserta relasi *Foreign Key* ke `users`, `labs`, dan `equipments`.
-* **Subtahap 3.2 — Backend PHP OOP (`LoanTransaction.php`)**
+* **Subtahap 3.2 — Backend PHP OOP (`LoanTransaction.php`)** — ✅ **SELESAI**
   * Membuat `classes/LoanTransaction.php` berisi *method*:
     * `checkLabConflict()` untuk mencegah peminjaman ruangan lab di tanggal dan jam yang bentrok.
     * `createTransaction()` untuk menyimpan header `loans` + banyak baris `loan_details` secara atomik (database transaction) dan mengurangi `stok_tersedia` di tabel `equipments`.
     * `getUserLoans()` dan `updatePendingLoan()` untuk melihat serta mengedit pengajuan yang masih berstatus `pending`.
-* **Subtahap 3.3 — Endpoint AJAX Keranjang POS (`ajax_cart_loan.php`)**
+* **Subtahap 3.3 — Endpoint AJAX Keranjang POS (`ajax_cart_loan.php`)** — ✅ **SELESAI**
   * Membuat `ajax/ajax_cart_loan.php` untuk mengelola keranjang peminjaman sementara (tambah alat ke keranjang, ubah jumlah pinjam, hapus item, validasi batas `stok_tersedia`), proses *checkout* transaksi, dan pembatalan/edit transaksi `pending`.
-* **Subtahap 3.4 — UI Katalog POS, Riwayat Peminjam & Serah Terima Rantai 3**
+* **Subtahap 3.4 — UI Katalog POS, Riwayat Peminjam & Serah Terima Rantai 3** — ✅ **SELESAI**
   * Membuat `views/loans/create_loan.php` dengan tata letak **POS 2 kolom** (kiri: katalog ruangan & alat; kanan: keranjang peminjaman & form input jadwal/keperluan).
   * Membuat `views/loans/my_loans.php` berisi **tampilan tabel** riwayat peminjaman user dan **form edit** untuk pengajuan berstatus `pending`.
   * **Checklist Estafet ke Reynardo:** Membuat minimal 2–3 transaksi peminjaman berstatus `pending` sebagai bahan uji verifikasi dan pengembalian.
@@ -221,7 +221,7 @@ Legenda: ✅ Selesai · 🔄 Sedang dikerjakan · ⬜ Belum mulai
 > **Catatan refactor:** seluruh kode Tahap 1 sudah dirapikan dengan gaya yang mudah dibaca pemula — komentar Bahasa Indonesia, alur `if` sederhana (bukan `switch`/closure bertingkat), nama variabel deskriptif, dan tanpa type declaration yang membuat bingung. Perilaku aplikasi tidak berubah; 63 tes E2E tetap PASS.
 | **2.1 – 2.2** — Tabel & Class OOP Inventaris | Raymond | ✅ | Tabel `labs` + `equipments`, seed 3 ruangan + 5 alat, `LabInventory.php` (CRUD labs/equipments, pencarian/filter, penyesuaian `stok_tersedia`, validasi + kode unik + kapasitas/stok non-negatif + status ENUM). Terverifikasi 29 skenario tes unit: 29 PASS. |
 | **2.3 – 2.4** — AJAX & UI CRUD Lab/Alat | Raymond | ✅ | `ajax_inventory.php`, `views/inventory/labs.php`, `views/inventory/equipments.php`, menu sidebar laboran. Modal tambah/edit + hapus + pencarian + filter kategori/status via jQuery AJAX. Checklist Rantai 2: ruangan `tersedia` + alat `stok_tersedia > 0` siap untuk katalog; halaman & JS tervalidasi, SQL rebuild bersih. |
-| **3.1 – 3.2** — Tabel & Class OOP Transaksi | Jefferson | ⬜ | Belum mulai. |
-| **3.3 – 3.4** — AJAX & UI POS Peminjaman | Jefferson | ⬜ | Belum mulai. |
+| **3.1 – 3.2** — Tabel & Class OOP Transaksi | Jefferson | ✅ | Tabel `loans` + `loan_details` (FK), 3 pengajuan contoh berstatus `pending`, `LoanTransaction.php` (cek bentrok jadwal, transaksi atomik, kunci stok, edit & batal pengajuan pending). Pembatalan menghapus pengajuan. Tambahan untuk Tahap 4: kolom `catatan_laboran` dan `tgl_kembali`. |
+| **3.3 – 3.4** — AJAX & UI POS Peminjaman | Jefferson | ✅ | `ajax_cart_loan.php` (katalog, keranjang di session, checkout, edit/batal, CSRF), `views/loans/create_loan.php` (POS 2 kolom), `views/loans/my_loans.php`, menu peminjam. Terverifikasi 46 skenario tes HTTP: 46 PASS, plus uji alur kirim, edit, batal di browser. |
 | **4.1 – 4.2** — Class OOP Approval & AJAX Return | Reynardo | ⬜ | Belum mulai. |
 | **4.3 – 4.4** — UI Verifikasi, Dashboard & Export SQL | Reynardo | ⬜ | Belum mulai. |

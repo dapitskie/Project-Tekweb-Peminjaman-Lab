@@ -5,7 +5,7 @@ Aplikasi web peminjaman ruangan laboratorium dan alat praktikum. PHP native OOP
 framework.
 
 ## Kebutuhan
-- PHP 8.1+ dengan ekstensi `pdo_mysql`
+- PHP 8.1+ dengan ekstensi `pdo_mysql` dan `mbstring`
 - MySQL / MariaDB (Laragon, XAMPP, dll.)
 
 ## Menjalankan

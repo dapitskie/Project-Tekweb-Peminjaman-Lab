@@ -4,7 +4,7 @@
  *
  * Menu samping yang isinya berbeda sesuai role user:
  * - laboran : Beranda, Kelola user
- * - peminjam: Beranda
+ * - peminjam: Beranda, Ajukan peminjaman, Riwayat peminjaman
  */
 
 require_once __DIR__ . '/../classes/Auth.php';
@@ -29,7 +29,9 @@ if ($role === 'laboran') {
     ];
 } else {
     $menu = [
-        ['label' => 'Beranda', 'link' => 'index.php', 'icon' => 'grid', 'key' => 'home'],
+        ['label' => 'Beranda',           'link' => 'index.php',                    'icon' => 'grid',    'key' => 'home'],
+        ['label' => 'Ajukan peminjaman', 'link' => 'views/loans/create_loan.php',  'icon' => 'cart',    'key' => 'loan_create'],
+        ['label' => 'Riwayat peminjaman', 'link' => 'views/loans/my_loans.php',    'icon' => 'history', 'key' => 'my_loans'],
     ];
 }
 
@@ -39,6 +41,8 @@ $icons = [
     'users'     => 'M8 11a3 3 0 100-6 3 3 0 000 6zM2 20a6 6 0 0112 0M16 11a3 3 0 100-6M17 20a6 6 0 00-3-5.2',
     'lab'       => 'M9 3h6M10 3v6L5 18a2 2 0 002 3h10a2 2 0 002-3L14 9V3M7.5 14h9',
     'equipment' => 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10',
+    'cart'      => 'M3 4h2l2.5 11h10L20 7H6M9 20h.01M17 20h.01',
+    'history'   => 'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
 ];
 
 $roleLabel = $role === 'laboran' ? 'Laboran' : 'Peminjam';

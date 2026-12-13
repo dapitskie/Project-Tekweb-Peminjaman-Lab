@@ -4,7 +4,7 @@
  *
  * Beranda setelah login. Isinya menyesuaikan role:
  * laboran melihat ringkasan jumlah akun dan tombol menuju Kelola user,
- * peminjam melihat informasi bahwa fitur peminjaman menyusul.
+ * peminjam melihat tombol menuju pengajuan dan riwayat peminjaman.
  */
 
 require_once __DIR__ . '/config/helpers.php';
@@ -46,8 +46,8 @@ require __DIR__ . '/includes/header.php';
             </p>
         <?php else: ?>
             <p class="mt-2 max-w-xl text-sm leading-relaxed text-ink/60">
-                Kamu masuk sebagai peminjam. Pantau akunmu di sini; fitur pengajuan
-                peminjaman disiapkan pada tahap berikutnya.
+                Kamu masuk sebagai peminjam. Ajukan peminjaman ruangan dan alat, lalu
+                pantau statusnya.
             </p>
         <?php endif; ?>
     </header>
@@ -79,24 +79,19 @@ require __DIR__ . '/includes/header.php';
                 <p class="font-mono text-[11px] text-ink/45">Peminjaman</p>
                 <h2 class="mt-2 text-xl font-bold">Pengajuan peminjaman</h2>
                 <p class="mt-2 text-sm leading-relaxed text-ink/65">
-                    Katalog ruangan, daftar alat, keranjang peminjaman, dan riwayat
-                    pengajuan akan tersedia pada tahap transaksi. Untuk sekarang,
-                    akunmu sudah siap dipakai.
+                    Pilih ruangan dan alat ke dalam keranjang, lalu kirim dalam satu pengajuan.
+                    Pengajuan pending masih bisa diubah atau dibatalkan.
                 </p>
 
-                <div class="mt-6 grid grid-cols-3 gap-4 border-t border-line pt-6">
-                    <div>
-                        <p class="font-mono text-[11px] text-ink/45">Ruang</p>
-                        <p class="mt-1 text-sm font-medium">Segera</p>
-                    </div>
-                    <div>
-                        <p class="font-mono text-[11px] text-ink/45">Alat</p>
-                        <p class="mt-1 text-sm font-medium">Segera</p>
-                    </div>
-                    <div>
-                        <p class="font-mono text-[11px] text-ink/45">Riwayat</p>
-                        <p class="mt-1 text-sm font-medium">Segera</p>
-                    </div>
+                <div class="mt-6 flex flex-wrap gap-3 border-t border-line pt-6">
+                    <a
+                        href="<?= e(url('views/loans/create_loan.php')) ?>"
+                        class="rounded-lg bg-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-deep"
+                    >Ajukan peminjaman</a>
+                    <a
+                        href="<?= e(url('views/loans/my_loans.php')) ?>"
+                        class="rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-ink/70 hover:border-ink/30"
+                    >Lihat riwayat</a>
                 </div>
             <?php endif; ?>
         </section>
