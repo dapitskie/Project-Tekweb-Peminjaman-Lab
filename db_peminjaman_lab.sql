@@ -6,6 +6,7 @@
 --             Dipakai juga oleh Subtahap 1.2 (classes/Auth.php & User.php);
 --             1.2 tidak menambah tabel/kolom baru.
 --             Subtahap 2.1 menambahkan tabel labs & equipments + data awal.
+--             Subtahap 3.1 menambahkan tabel loans & loan_details + contoh.
 --
 -- Cara pakai:
 --   1. Jalankan MySQL (Laragon/XAMPP).
@@ -124,3 +125,103 @@ VALUES
     ('ALT-003', 'Mikroskop',           'Biologi',     4,  4,  'baik'),
     ('ALT-004', 'Neraca Analytical',   'Kimia',       3,  3,  'baik'),
     ('ALT-005', 'Kit Rangkaian Listrik', 'Elektronika', 8, 8, 'baik');
+
+-- ---------------------------------------------------------------------
+-- Tabel loans (Tahap 3)
+-- Header transaksi peminjaman.
+-- lab_id boleh kosong kalau hanya meminjam alat.
+-- approved_by, catatan_laboran, dan tgl_kembali diisi di Tahap 4.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS loans (
+    id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    kode_transaksi  VARCHAR(30)  NOT NULL,
+    user_id         INT UNSIGNED NOT NULL,
+    lab_id          INT UNSIGNED NULL,
+    approved_by     INT UNSIGNED NULL,
+    tgl_pinjam      DATE NOT NULL,
+    jam_mulai       TIME NOT NULL,
+    jam_selesai     TIME NOT NULL,
+    keperluan       VARCHAR(255) NOT NULL,
+    status          ENUM('pending', 'disetujui', 'ditolak', 'selesai')
+                    NOT NULL DEFAULT 'pending',
+    catatan_laboran VARCHAR(255) NOT NULL DEFAULT '',
+    tgl_kembali     DATETIME NULL,
+    created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_loans_kode (kode_transaksi),
+    KEY idx_loans_jadwal (lab_id, tgl_pinjam),
+    CONSTRAINT fk_loans_user FOREIGN KEY (user_id) REFERENCES users (id),
+    CONSTRAINT fk_loans_lab FOREIGN KEY (lab_id) REFERENCES labs (id),
+    CONSTRAINT fk_loans_approver FOREIGN KEY (approved_by) REFERENCES users (id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- Tabel loan_details (Tahap 3)
+-- Rincian alat dalam satu transaksi.
+-- kondisi_kembali dan catatan_kembali diisi di Tahap 4.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS loan_details (
+    id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    loan_id         INT UNSIGNED NOT NULL,
+    equipment_id    INT UNSIGNED NOT NULL,
+    jumlah_pinjam   INT UNSIGNED NOT NULL,
+    kondisi_kembali ENUM('baik', 'rusak') NULL,
+    catatan_kembali VARCHAR(255) NOT NULL DEFAULT '',
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_loan_details_alat (loan_id, equipment_id),
+    CONSTRAINT fk_details_loan FOREIGN KEY (loan_id) REFERENCES loans (id),
+    CONSTRAINT fk_details_equipment FOREIGN KEY (equipment_id) REFERENCES equipments (id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- Data awal Tahap 3: 3 pengajuan pending untuk diuji di Tahap 4.
+-- Hanya dibuat kalau tabel loans masih kosong, supaya script aman
+-- dijalankan berulang dan stok tidak berkurang dua kali.
+-- ---------------------------------------------------------------------
+SET @loans_kosong := (SELECT COUNT(*) = 0 FROM loans);
+
+INSERT INTO loans (kode_transaksi, user_id, lab_id, tgl_pinjam, jam_mulai, jam_selesai, keperluan)
+SELECT contoh.kode, users.id, labs.id,
+       DATE_ADD(CURDATE(), INTERVAL contoh.hari DAY), contoh.mulai, contoh.selesai, contoh.keperluan
+FROM (
+    SELECT 'TRX-CONTOH-001' AS kode, 'LAB-01' AS kode_lab, 3 AS hari,
+           '08:00' AS mulai, '10:00' AS selesai, 'Praktikum Rangkaian Listrik' AS keperluan
+    UNION ALL
+    SELECT 'TRX-CONTOH-002', 'LAB-02', 4, '13:00', '15:00', 'Pengukuran sinyal'
+    UNION ALL
+    SELECT 'TRX-CONTOH-003', NULL, 5, '09:00', '11:00', 'Pengamatan preparat'
+) AS contoh
+JOIN users ON users.email = 'peminjam@simlab.test'
+LEFT JOIN labs ON labs.kode_lab = contoh.kode_lab
+WHERE @loans_kosong = 1;
+
+INSERT INTO loan_details (loan_id, equipment_id, jumlah_pinjam)
+SELECT loans.id, equipments.id, contoh.jumlah
+FROM (
+    SELECT 'TRX-CONTOH-001' AS kode, 'ALT-005' AS kode_alat, 2 AS jumlah
+    UNION ALL
+    SELECT 'TRX-CONTOH-001', 'ALT-002', 2
+    UNION ALL
+    SELECT 'TRX-CONTOH-002', 'ALT-001', 1
+    UNION ALL
+    SELECT 'TRX-CONTOH-003', 'ALT-003', 1
+) AS contoh
+JOIN loans ON loans.kode_transaksi = contoh.kode
+JOIN equipments ON equipments.kode_alat = contoh.kode_alat
+WHERE @loans_kosong = 1;
+
+-- Stok contoh ikut dikunci, sama seperti pengajuan lewat aplikasi.
+UPDATE equipments
+JOIN loan_details ON loan_details.equipment_id = equipments.id
+SET equipments.stok_tersedia = IF(
+    equipments.stok_tersedia >= loan_details.jumlah_pinjam,
+    equipments.stok_tersedia - loan_details.jumlah_pinjam,
+    0
+)
+WHERE @loans_kosong = 1;
