@@ -1,12 +1,5 @@
 <?php
-/**
- * classes/User.php
- *
- * Class untuk mengelola data user (tabel users):
- * menampilkan, mencari, menambah, mengubah, dan mengecek duplikat.
- * Validasi input juga ditaruh di sini supaya semua pemanggil
- * (halaman maupun AJAX) memakai aturan yang sama.
- */
+// Class CRUD untuk tabel users (khusus kelola user oleh laboran & registrasi)
 
 require_once __DIR__ . '/../config/Database.php';
 
@@ -14,148 +7,28 @@ class User
 {
     private $db;
 
-    // Panjang minimal password.
-    private const MIN_PASSWORD = 8;
-
     public function __construct()
     {
         $this->db = Database::getInstance()->getConnection();
     }
 
-    /**
-     * Mengambil semua user, diurutkan berdasarkan nama.
-     */
     public function getAllUsers()
     {
-        return $this->findUsers('');
+        return $this->searchUsers('');
     }
 
-    /**
-     * Mencari user berdasarkan nama, NRP/NIP, atau email.
-     */
-    public function searchUsers($keyword)
+    public function searchUsers($keyword = '')
     {
-        return $this->findUsers(trim($keyword));
-    }
-
-    /**
-     * Mengambil satu user berdasarkan id.
-     * Mengembalikan null kalau tidak ditemukan.
-     */
-    public function getUserById($id)
-    {
-        $sql = 'SELECT id, nrp_nip, nama, email, role, status, created_at, updated_at
-                FROM users
-                WHERE id = :id
-                LIMIT 1';
-
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([':id' => $id]);
-
-        $user = $stmt->fetch();
-
-        return $user === false ? null : $user;
-    }
-
-    /**
-     * Menambah user baru. Password disimpan dalam bentuk hash.
-     *
-     * @return int id user yang baru dibuat
-     */
-    public function createUser($data)
-    {
-        $this->validate($data, true);
-
-        $sql = 'INSERT INTO users (nrp_nip, nama, email, password, role, status)
-                VALUES (:nrp_nip, :nama, :email, :password, :role, :status)';
-
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([
-            ':nrp_nip'  => trim($data['nrp_nip']),
-            ':nama'     => trim($data['nama']),
-            ':email'    => trim($data['email']),
-            ':password' => password_hash($data['password'], PASSWORD_DEFAULT),
-            ':role'     => $data['role'],
-            ':status'   => $data['status'],
-        ]);
-
-        return (int) $this->db->lastInsertId();
-    }
-
-    /**
-     * Mengubah data user.
-     * Password hanya diganti kalau kolomnya diisi.
-     */
-    public function updateUser($id, $data)
-    {
-        $this->validate($data, false);
-
-        $sql = 'UPDATE users
-                SET nrp_nip = :nrp_nip,
-                    nama    = :nama,
-                    email   = :email,
-                    role    = :role,
-                    status  = :status';
-
-        $params = [
-            ':nrp_nip' => trim($data['nrp_nip']),
-            ':nama'    => trim($data['nama']),
-            ':email'   => trim($data['email']),
-            ':role'    => $data['role'],
-            ':status'  => $data['status'],
-            ':id'      => $id,
-        ];
-
-        // Password hanya ikut diubah kalau diisi.
-        if (!empty($data['password'])) {
-            $sql .= ', password = :password';
-            $params[':password'] = password_hash($data['password'], PASSWORD_DEFAULT);
-        }
-
-        $sql .= ' WHERE id = :id';
-
-        $stmt = $this->db->prepare($sql);
-
-        return $stmt->execute($params);
-    }
-
-    /**
-     * Mengecek apakah email sudah dipakai.
-     * $exceptId dipakai saat edit, supaya email milik user itu sendiri
-     * tidak dianggap duplikat.
-     */
-    public function isEmailTaken($email, $exceptId = null)
-    {
-        return $this->isTaken('email', $email, $exceptId);
-    }
-
-    /**
-     * Mengecek apakah NRP/NIP sudah dipakai.
-     */
-    public function isNrpTaken($nrpNip, $exceptId = null)
-    {
-        return $this->isTaken('nrp_nip', $nrpNip, $exceptId);
-    }
-
-    /**
-     * Query dasar untuk daftar user.
-     * Kalau $keyword tidak kosong, cari di nama, NRP/NIP, dan email.
-     */
-    private function findUsers($keyword)
-    {
-        $sql    = 'SELECT id, nrp_nip, nama, email, role, status, created_at FROM users';
-        $params = [];
+        $keyword = is_string($keyword) ? trim($keyword) : '';
+        $sql     = 'SELECT id, nrp_nip, nama, email, role, status, created_at FROM users';
+        $params  = [];
 
         if ($keyword !== '') {
-            $sql .= ' WHERE nama LIKE :keyword OR nrp_nip LIKE :keyword2 OR email LIKE :keyword3';
-
-            $like = '%' . $keyword . '%';
-
-            // PDO tidak boleh memakai nama parameter yang sama dua kali,
-            // jadi kita buat tiga nama berbeda dengan nilai yang sama.
-            $params[':keyword']  = $like;
-            $params[':keyword2'] = $like;
-            $params[':keyword3'] = $like;
+            $sql .= ' WHERE nama LIKE :kw1 OR nrp_nip LIKE :kw2 OR email LIKE :kw3';
+            $cari = '%' . $keyword . '%';
+            $params[':kw1'] = $cari;
+            $params[':kw2'] = $cari;
+            $params[':kw3'] = $cari;
         }
 
         $sql .= ' ORDER BY nama ASC';
@@ -166,22 +39,81 @@ class User
         return $stmt->fetchAll();
     }
 
-    /**
-     * Mengecek apakah sebuah kolom (email / nrp_nip) sudah dipakai.
-     */
-    private function isTaken($column, $value, $exceptId)
+    public function getUserById($id)
     {
-        // Nama kolom tidak boleh dari input user, jadi dibatasi di sini.
-        if ($column !== 'email' && $column !== 'nrp_nip') {
-            throw new InvalidArgumentException('Kolom yang dicek tidak valid.');
+        $stmt = $this->db->prepare(
+            'SELECT id, nrp_nip, nama, email, role, status, created_at, updated_at
+             FROM users
+             WHERE id = :id
+             LIMIT 1'
+        );
+        $stmt->execute([':id' => (int) $id]);
+        $user = $stmt->fetch();
+
+        return $user === false ? null : $user;
+    }
+
+    public function createUser($data)
+    {
+        $bersih = $this->validasiUser($data, true);
+
+        $sql = 'INSERT INTO users (nrp_nip, nama, email, password, role, status)
+                VALUES (:nrp_nip, :nama, :email, :password, :role, :status)';
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            ':nrp_nip'  => $bersih['nrp_nip'],
+            ':nama'     => $bersih['nama'],
+            ':email'    => $bersih['email'],
+            ':password' => password_hash($bersih['password'], PASSWORD_DEFAULT),
+            ':role'     => $bersih['role'],
+            ':status'   => $bersih['status'],
+        ]);
+
+        return (int) $this->db->lastInsertId();
+    }
+
+    public function updateUser($id, $data)
+    {
+        $id     = (int) $id;
+        $bersih = $this->validasiUser($data, false);
+
+        $sql = 'UPDATE users
+                SET nrp_nip = :nrp_nip,
+                    nama    = :nama,
+                    email   = :email,
+                    role    = :role,
+                    status  = :status';
+
+        $params = [
+            ':nrp_nip' => $bersih['nrp_nip'],
+            ':nama'    => $bersih['nama'],
+            ':email'   => $bersih['email'],
+            ':role'    => $bersih['role'],
+            ':status'  => $bersih['status'],
+            ':id'      => $id,
+        ];
+
+        if ($bersih['password'] !== '') {
+            $sql .= ', password = :password';
+            $params[':password'] = password_hash($bersih['password'], PASSWORD_DEFAULT);
         }
 
-        $sql    = "SELECT 1 FROM users WHERE {$column} = :value";
-        $params = [':value' => trim($value)];
+        $sql .= ' WHERE id = :id';
+
+        $stmt = $this->db->prepare($sql);
+        return $stmt->execute($params);
+    }
+
+    public function isEmailTaken($email, $exceptId = null)
+    {
+        $email  = is_string($email) ? trim($email) : '';
+        $sql    = 'SELECT 1 FROM users WHERE email = :email';
+        $params = [':email' => $email];
 
         if ($exceptId !== null) {
             $sql .= ' AND id <> :id';
-            $params[':id'] = $exceptId;
+            $params[':id'] = (int) $exceptId;
         }
 
         $stmt = $this->db->prepare($sql . ' LIMIT 1');
@@ -190,33 +122,67 @@ class User
         return $stmt->fetchColumn() !== false;
     }
 
-    /**
-     * Validasi data user.
-     * Melempar InvalidArgumentException kalau ada yang salah,
-     * nanti pesannya ditangkap dan ditampilkan ke pengguna.
-     */
-    private function validate($data, $isCreate)
+    public function isNrpTaken($nrpNip, $exceptId = null)
     {
-        $wajib = ['nrp_nip', 'nama', 'email', 'role', 'status'];
+        $nrpNip = is_string($nrpNip) ? trim($nrpNip) : '';
+        $sql    = 'SELECT 1 FROM users WHERE nrp_nip = :nrp';
+        $params = [':nrp' => $nrpNip];
 
-        foreach ($wajib as $field) {
-            if (!isset($data[$field]) || trim($data[$field]) === '') {
-                throw new InvalidArgumentException("Field '{$field}' wajib diisi.");
-            }
+        if ($exceptId !== null) {
+            $sql .= ' AND id <> :id';
+            $params[':id'] = (int) $exceptId;
         }
 
-        if (filter_var(trim($data['email']), FILTER_VALIDATE_EMAIL) === false) {
+        $stmt = $this->db->prepare($sql . ' LIMIT 1');
+        $stmt->execute($params);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    private function validasiUser($data, $wajibPassword)
+    {
+        $nrp      = isset($data['nrp_nip']) && is_string($data['nrp_nip']) ? trim($data['nrp_nip']) : '';
+        $nama     = isset($data['nama']) && is_string($data['nama']) ? trim($data['nama']) : '';
+        $email    = isset($data['email']) && is_string($data['email']) ? trim($data['email']) : '';
+        $password = isset($data['password']) && is_string($data['password']) ? $data['password'] : '';
+        $role     = isset($data['role']) && is_string($data['role']) ? trim($data['role']) : '';
+        $status   = isset($data['status']) && is_string($data['status']) ? trim($data['status']) : '';
+
+        if ($nrp === '' || $nama === '' || $email === '') {
+            throw new InvalidArgumentException('NRP/NIP, nama, dan email wajib diisi.');
+        }
+
+        if (mb_strlen($nrp) > 20 || mb_strlen($nama) > 100 || mb_strlen($email) > 100) {
+            throw new InvalidArgumentException('Panjang input melebihi batas kolom.');
+        }
+
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
             throw new InvalidArgumentException('Format email tidak valid.');
         }
 
-        if ($isCreate && trim($data['password'] ?? '') === '') {
+        if ($role !== 'laboran' && $role !== 'peminjam') {
+            throw new InvalidArgumentException('Role harus laboran atau peminjam.');
+        }
+
+        if ($status !== 'aktif' && $status !== 'nonaktif') {
+            throw new InvalidArgumentException('Status harus aktif atau nonaktif.');
+        }
+
+        if ($wajibPassword && trim($password) === '') {
             throw new InvalidArgumentException('Password wajib diisi untuk user baru.');
         }
 
-        $password = (string) ($data['password'] ?? '');
-
-        if ($password !== '' && strlen($password) < self::MIN_PASSWORD) {
-            throw new InvalidArgumentException('Password minimal ' . self::MIN_PASSWORD . ' karakter.');
+        if ($password !== '' && mb_strlen($password) < 8) {
+            throw new InvalidArgumentException('Password minimal 8 karakter.');
         }
+
+        return [
+            'nrp_nip'  => $nrp,
+            'nama'     => $nama,
+            'email'    => $email,
+            'password' => $password,
+            'role'     => $role,
+            'status'   => $status,
+        ];
     }
 }

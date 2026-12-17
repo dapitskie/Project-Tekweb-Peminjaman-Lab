@@ -1,10 +1,5 @@
 <?php
-/**
- * views/auth/register.php
- *
- * Halaman daftar akun peminjam.
- * Akun laboran tidak dibuat di sini, tapi lewat menu Kelola user.
- */
+// Halaman registrasi akun peminjam (role otomatis menjadi peminjam)
 
 require_once __DIR__ . '/../../config/helpers.php';
 require_once __DIR__ . '/../../classes/Auth.php';
@@ -16,177 +11,142 @@ if ($auth->checkSession()) {
     exit;
 }
 
-$error = '';
-
-// Isi kolom disimpan supaya tidak hilang kalau pendaftaran gagal.
+$error  = '';
 $nrpNip = '';
 $nama   = '';
 $email  = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $nrpNip = trim($_POST['nrp_nip'] ?? '');
-    $nama   = trim($_POST['nama'] ?? '');
-    $email  = trim($_POST['email'] ?? '');
+    $nrpNip          = bacaInput($_POST, 'nrp_nip');
+    $nama            = bacaInput($_POST, 'nama');
+    $email           = bacaInput($_POST, 'email');
+    $password        = isset($_POST['password']) && is_string($_POST['password']) ? $_POST['password'] : '';
+    $passwordConfirm = isset($_POST['password_confirm']) && is_string($_POST['password_confirm']) ? $_POST['password_confirm'] : '';
 
-    $password        = $_POST['password'] ?? '';
-    $passwordConfirm = $_POST['password_confirm'] ?? '';
-
-    if (!$auth->verifyCsrf($_POST['csrf_token'] ?? '')) {
-        $error = 'Sesi form kedaluwarsa. Muat ulang halaman lalu coba lagi.';
+    if (!$auth->verifyCsrf(bacaInput($_POST, 'csrf_token'))) {
+        $error = 'Sesi form habis, silakan muat ulang halaman.';
     } elseif ($nrpNip === '' || $nama === '' || $email === '' || $password === '') {
         $error = 'Semua kolom wajib diisi.';
     } elseif ($password !== $passwordConfirm) {
-        $error = 'Konfirmasi password tidak sama.';
+        $error = 'Konfirmasi password tidak cocok.';
     } else {
         try {
-            if (!$auth->register([
+            $berhasil = $auth->register([
                 'nrp_nip'  => $nrpNip,
                 'nama'     => $nama,
                 'email'    => $email,
                 'password' => $password,
-            ])) {
-                $error = 'Email atau NRP/NIP sudah terdaftar. Gunakan data lain.';
+            ]);
+
+            if (!$berhasil) {
+                $error = 'Email atau NRP/NIP sudah terdaftar.';
             } else {
-                $_SESSION['flash'] = 'Akun berhasil dibuat. Silakan masuk.';
+                $_SESSION['flash'] = 'Pendaftaran berhasil. Silakan login.';
                 header('Location: ' . url('views/auth/login.php'));
                 exit;
             }
         } catch (InvalidArgumentException $e) {
-            // Pesan dari class User, misalnya email tidak valid.
             $error = $e->getMessage();
         }
     }
 }
 
-$pageTitle  = 'Daftar akun peminjam';
+$pageTitle  = 'Daftar Akun';
 $pageLayout = 'auth';
 require __DIR__ . '/../../includes/header.php';
 ?>
-<main class="mx-auto flex min-h-screen max-w-5xl flex-col justify-center px-6 py-14">
-    <div class="grid gap-12 lg:grid-cols-[0.9fr_1fr] lg:gap-20">
-        <!-- Penjelasan singkat -->
-        <div class="lg:pt-6">
-            <p class="font-mono text-[11px] tracking-[0.18em] text-teal">SIMLAB</p>
-            <h1 class="mt-3 text-3xl font-extrabold leading-tight">Daftar akun peminjam</h1>
-            <p class="mt-4 max-w-sm text-sm leading-relaxed text-ink/65">
-                Akun ini dipakai untuk mengajukan peminjaman ruangan dan alat.
-                Setelah terdaftar, kamu bisa langsung masuk dan menyusun keranjang peminjaman.
-            </p>
-
-            <ul class="mt-8 space-y-3 border-t border-line pt-6 text-sm text-ink/70">
-                <li class="flex gap-3">
-                    <span class="font-mono text-teal">01</span>
-                    Isi data diri sesuai kartu identitas kampus.
-                </li>
-                <li class="flex gap-3">
-                    <span class="font-mono text-teal">02</span>
-                    Gunakan password minimal 8 karakter.
-                </li>
-                <li class="flex gap-3">
-                    <span class="font-mono text-teal">03</span>
-                    Masuk dan ajukan peminjaman pertama.
-                </li>
-            </ul>
+<div class="flex min-h-screen items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-xl border border-gray-200 bg-white p-6 shadow-md sm:p-8">
+        <div class="mb-6 text-center">
+            <h1 class="text-2xl font-bold text-blue-900">Daftar Akun Peminjam</h1>
+            <p class="mt-1 text-sm text-gray-600">Buat akun mahasiswa atau dosen untuk meminjam lab &amp; alat</p>
         </div>
 
-        <!-- Form pendaftaran -->
-        <div class="rounded-xl border border-line bg-white p-6 sm:p-8">
-            <?php if ($error !== ''): ?>
-                <p class="mb-6 rounded-lg border-l-2 border-rose bg-rose/5 px-4 py-3 text-sm text-rose">
-                    <?= e($error) ?>
-                </p>
-            <?php endif; ?>
+        <?php if ($error !== ''): ?>
+            <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                <?= e($error) ?>
+            </div>
+        <?php endif; ?>
 
-            <form method="post" class="space-y-5">
-                <input type="hidden" name="csrf_token" value="<?= e($auth->csrfToken()) ?>">
+        <form method="POST" action="" class="space-y-4">
+            <input type="hidden" name="csrf_token" value="<?= e($auth->csrfToken()) ?>">
 
-                <div class="grid gap-5 sm:grid-cols-2">
-                    <div>
-                        <label for="nrp_nip" class="block text-sm font-medium">NRP / NIP</label>
-                        <input
-                            id="nrp_nip"
-                            name="nrp_nip"
-                            type="text"
-                            required
-                            value="<?= e($nrpNip) ?>"
-                            placeholder="C14250002"
-                            class="mt-2 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 font-mono
-                                   text-sm placeholder:font-sans placeholder:text-ink/35
-                                   focus:border-teal focus:outline-none"
-                        >
-                    </div>
+            <div>
+                <label for="nrp_nip" class="block text-sm font-medium text-gray-700">NRP / NIP</label>
+                <input
+                    type="text"
+                    id="nrp_nip"
+                    name="nrp_nip"
+                    maxlength="20"
+                    value="<?= e($nrpNip) ?>"
+                    required
+                    placeholder="Contoh: C14250124"
+                    class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                >
+            </div>
 
-                    <div>
-                        <label for="nama" class="block text-sm font-medium">Nama lengkap</label>
-                        <input
-                            id="nama"
-                            name="nama"
-                            type="text"
-                            required
-                            value="<?= e($nama) ?>"
-                            placeholder="Nama sesuai kartu"
-                            class="mt-2 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm
-                                   placeholder:text-ink/35 focus:border-teal focus:outline-none"
-                        >
-                    </div>
-                </div>
+            <div>
+                <label for="nama" class="block text-sm font-medium text-gray-700">Nama Lengkap</label>
+                <input
+                    type="text"
+                    id="nama"
+                    name="nama"
+                    maxlength="100"
+                    value="<?= e($nama) ?>"
+                    required
+                    class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                >
+            </div>
 
-                <div>
-                    <label for="email" class="block text-sm font-medium">Email</label>
-                    <input
-                        id="email"
-                        name="email"
-                        type="email"
-                        required
-                        value="<?= e($email) ?>"
-                        placeholder="nama@kampus.ac.id"
-                        class="mt-2 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm
-                               placeholder:text-ink/35 focus:border-teal focus:outline-none"
-                    >
-                </div>
+            <div>
+                <label for="email" class="block text-sm font-medium text-gray-700">Email</label>
+                <input
+                    type="email"
+                    id="email"
+                    name="email"
+                    maxlength="100"
+                    value="<?= e($email) ?>"
+                    required
+                    class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                >
+            </div>
 
-                <div class="grid gap-5 sm:grid-cols-2">
-                    <div>
-                        <label for="password" class="block text-sm font-medium">Password</label>
-                        <input
-                            id="password"
-                            name="password"
-                            type="password"
-                            required
-                            placeholder="Minimal 8 karakter"
-                            class="mt-2 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm
-                                   placeholder:text-ink/35 focus:border-teal focus:outline-none"
-                        >
-                    </div>
+            <div>
+                <label for="password" class="block text-sm font-medium text-gray-700">Password (minimal 8 karakter)</label>
+                <input
+                    type="password"
+                    id="password"
+                    name="password"
+                    required
+                    class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                >
+            </div>
 
-                    <div>
-                        <label for="password_confirm" class="block text-sm font-medium">Ulangi password</label>
-                        <input
-                            id="password_confirm"
-                            name="password_confirm"
-                            type="password"
-                            required
-                            placeholder="Ketik ulang password"
-                            class="mt-2 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm
-                                   placeholder:text-ink/35 focus:border-teal focus:outline-none"
-                        >
-                    </div>
-                </div>
+            <div>
+                <label for="password_confirm" class="block text-sm font-medium text-gray-700">Ulangi Password</label>
+                <input
+                    type="password"
+                    id="password_confirm"
+                    name="password_confirm"
+                    required
+                    class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                >
+            </div>
 
-                <button
-                    type="submit"
-                    class="w-full rounded-lg bg-teal px-4 py-2.5 text-sm font-semibold text-white
-                           hover:bg-teal-deep"
-                >Buat akun</button>
-            </form>
+            <button
+                type="submit"
+                class="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+            >
+                Daftar
+            </button>
+        </form>
 
-            <p class="mt-6 text-sm text-ink/60">
-                Sudah punya akun?
-                <a href="<?= e(url('views/auth/login.php')) ?>" class="font-semibold text-teal hover:underline">
-                    Masuk di sini
-                </a>
-            </p>
-        </div>
+        <p class="mt-5 text-center text-sm text-gray-600">
+            Sudah punya akun?
+            <a href="<?= e(url('views/auth/login.php')) ?>" class="font-semibold text-blue-600 hover:underline">
+                Kembali ke login
+            </a>
+        </p>
     </div>
-</main>
+</div>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>

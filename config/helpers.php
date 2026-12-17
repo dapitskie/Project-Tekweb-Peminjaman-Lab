@@ -1,23 +1,11 @@
 <?php
-/**
- * config/helpers.php
- *
- * Kumpulan fungsi kecil yang dipakai di banyak halaman:
- *   url() -> membuat alamat lengkap menuju file di dalam proyek
- *   e()   -> mengamankan teks sebelum ditampilkan di HTML
- */
+// Fungsi bantu yang dipakai bersama di halaman view dan file AJAX
 
-/**
- * Menghitung alamat dasar proyek.
- * Contoh hasil: "" (kalau proyek ada di htdocs) atau "/tugas_final_uas".
- * Dengan begitu url() tetap benar walau proyek ditaruh di dalam subfolder.
- */
 function baseUrl()
 {
     $folderProyek = str_replace('\\', '/', realpath(dirname(__DIR__)));
     $folderWeb    = str_replace('\\', '/', realpath($_SERVER['DOCUMENT_ROOT'] ?? ''));
 
-    // Kalau proyek berada di dalam folder web, ambil selisihnya.
     if ($folderWeb !== '' && strpos($folderProyek, $folderWeb) === 0) {
         return substr($folderProyek, strlen($folderWeb));
     }
@@ -25,21 +13,35 @@ function baseUrl()
     return '';
 }
 
-/**
- * Membuat alamat menuju file di dalam proyek.
- * Contoh: url('views/auth/login.php')
- */
 function url($path = '')
 {
     return baseUrl() . '/' . ltrim($path, '/');
 }
 
-/**
- * Mengubah karakter khusus HTML menjadi aman.
- * Selalu pakai fungsi ini saat menampilkan data dari database
- * atau dari input user, supaya tidak bisa menyisipkan HTML/script.
- */
+// Amankan teks sebelum dicetak ke HTML supaya terhindar dari XSS
 function e($text)
 {
     return htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
+}
+
+// Baca satu input string dari $_GET atau $_POST (kalau dikirim array dianggap kosong)
+function bacaInput($sumber, $nama)
+{
+    if (isset($sumber[$nama]) && is_string($sumber[$nama])) {
+        return trim($sumber[$nama]);
+    }
+
+    return '';
+}
+
+// Kirim response JSON standar untuk endpoint AJAX
+function kirimJson($success, $message, $data = null, $kodeStatus = 200)
+{
+    http_response_code($kodeStatus);
+    echo json_encode([
+        'success' => $success,
+        'message' => $message,
+        'data'    => $data,
+    ]);
+    exit;
 }

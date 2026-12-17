@@ -1,135 +1,88 @@
 <?php
-/**
- * views/users/index.php
- *
- * Halaman kelola user (khusus laboran):
- * - tabel daftar user dengan pencarian langsung (live search)
- * - tombol tambah user  -> membuka modal form kosong
- * - tombol edit         -> membuka modal berisi data user
- *
- * Semua proses ambil data dan simpan data dilakukan lewat AJAX
- * ke ajax/ajax_users.php, jadi halaman tidak perlu di-reload.
- */
+// Halaman manajemen user untuk laboran (tabel + live search + modal tambah/edit via jQuery AJAX)
 
 require_once __DIR__ . '/../../config/helpers.php';
 require_once __DIR__ . '/../../classes/Auth.php';
 
 $auth = new Auth();
 
-// Hanya laboran yang boleh membuka halaman ini.
 if (!$auth->checkRole('laboran')) {
     header('Location: ' . url('index.php'));
     exit;
 }
 
-$pageTitle  = 'Kelola user';
+$pageTitle  = 'Kelola User';
 $pageLayout = 'app';
 $activeMenu = 'users';
 require __DIR__ . '/../../includes/header.php';
 ?>
-<div class="mx-auto w-full max-w-6xl px-6 py-10 sm:px-10">
-    <header class="flex flex-wrap items-end justify-between gap-4">
+<div class="mx-auto max-w-6xl">
+    <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-extrabold tracking-tight">Kelola user</h1>
-            <p class="mt-2 max-w-lg text-sm leading-relaxed text-ink/60">
-                Tambah akun laboran atau peminjam, ubah role, dan atur status akses.
-                Akun nonaktif tetap tersimpan untuk riwayat, tetapi tidak bisa login.
-            </p>
+            <h1 class="text-2xl font-bold text-gray-900">Kelola User</h1>
+            <p class="mt-1 text-sm text-gray-600">Tambah akun baru, ubah role, atau nonaktifkan akses pengguna.</p>
         </div>
 
         <button
             type="button"
-            id="btn-add"
-            class="rounded-lg bg-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-deep"
-        >+ Tambah user</button>
-    </header>
+            id="btn-tambah-user"
+            class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+        >
+            + Tambah User
+        </button>
+    </div>
 
-    <!-- Kotak tabel -->
-    <section class="mt-8 overflow-hidden rounded-xl border border-line bg-white">
-        <div class="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
-            <div class="min-w-[220px] flex-1">
-                <label for="search" class="sr-only">Cari user</label>
-                <input
-                    id="search"
-                    type="search"
-                    autocomplete="off"
-                    placeholder="Cari nama, NRP/NIP, atau email"
-                    class="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm
-                           placeholder:text-ink/35 focus:border-teal focus:outline-none"
-                >
-            </div>
-
-            <p id="user-count" class="ml-auto font-mono text-xs text-ink/45"></p>
+    <div class="mt-6 rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 p-4">
+            <input
+                type="text"
+                id="cari-user"
+                placeholder="Cari nama, NRP/NIP, atau email..."
+                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none sm:w-80"
+            >
+            <span id="jumlah-user" class="text-xs text-gray-500"></span>
         </div>
 
         <div class="overflow-x-auto">
-            <table class="w-full min-w-[720px] border-collapse text-left text-sm">
+            <table class="w-full border-collapse text-left text-sm">
                 <thead>
-                    <tr class="border-b border-line text-xs font-semibold text-ink/45">
-                        <th scope="col" class="px-5 py-3">Pengguna</th>
-                        <th scope="col" class="px-5 py-3">NRP / NIP</th>
-                        <th scope="col" class="px-5 py-3">Role</th>
-                        <th scope="col" class="px-5 py-3">Status</th>
-                        <th scope="col" class="px-5 py-3 text-right">Aksi</th>
+                    <tr class="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-600">
+                        <th class="px-4 py-3">Nama &amp; Email</th>
+                        <th class="px-4 py-3">NRP / NIP</th>
+                        <th class="px-4 py-3">Role</th>
+                        <th class="px-4 py-3">Status</th>
+                        <th class="px-4 py-3 text-right">Aksi</th>
                     </tr>
                 </thead>
-                <tbody id="user-rows">
+                <tbody id="tbody-user">
                     <tr>
-                        <td colspan="5" class="px-5 py-10 text-center text-sm text-ink/45">
-                            Memuat data user...
-                        </td>
+                        <td colspan="5" class="px-4 py-8 text-center text-gray-500">Memuat data user...</td>
                     </tr>
                 </tbody>
             </table>
         </div>
-    </section>
+    </div>
 </div>
 
-<!-- ==================================================================
-     Modal form tambah / edit user
-     ================================================================== -->
-<div
-    id="user-modal"
-    class="fixed inset-0 z-50 hidden items-center justify-center p-4"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="modal-title"
->
-    <div id="modal-backdrop" class="absolute inset-0 bg-ink/45"></div>
+<!-- Modal tambah / edit user -->
+<div id="modal-user" style="display:none;" class="fixed inset-0 z-50 overflow-y-auto bg-black/50 p-4">
+    <div class="mx-auto mt-10 w-full max-w-lg rounded-xl bg-white p-6 shadow-lg">
+        <h2 id="judul-modal-user" class="text-lg font-bold text-gray-900">Tambah User</h2>
 
-    <div class="relative w-full max-w-lg rounded-xl border border-line bg-white shadow-xl">
-        <div class="border-b border-line px-6 py-4">
-            <h2 id="modal-title" class="text-lg font-bold">Tambah user</h2>
-            <p id="modal-desc" class="mt-1 text-sm text-ink/55">
-                Buat akun baru untuk laboran atau peminjam.
-            </p>
-        </div>
-
-        <form id="user-form" class="space-y-4 px-6 py-5">
+        <form id="form-user" class="mt-4 space-y-4">
             <input type="hidden" name="csrf_token" value="<?= e($auth->csrfToken()) ?>">
             <input type="hidden" name="id" id="user-id" value="">
 
             <div class="grid gap-4 sm:grid-cols-2">
                 <div>
-                    <label for="nrp_nip" class="block text-sm font-medium">NRP / NIP</label>
-                    <input
-                        id="nrp_nip"
-                        name="nrp_nip"
-                        type="text"
-                        required
-                        class="mt-2 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 font-mono
-                               text-sm focus:border-teal focus:outline-none"
-                    >
+                    <label for="nrp_nip" class="block text-sm font-medium text-gray-700">NRP / NIP</label>
+                    <input type="text" id="nrp_nip" name="nrp_nip" maxlength="20" required
+                           class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
                 </div>
-
                 <div>
-                    <label for="role" class="block text-sm font-medium">Role</label>
-                    <select
-                        id="role"
-                        name="role"
-                        class="mt-2 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm
-                               focus:border-teal focus:outline-none"
-                    >
+                    <label for="role" class="block text-sm font-medium text-gray-700">Role</label>
+                    <select id="role" name="role"
+                            class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
                         <option value="peminjam">Peminjam</option>
                         <option value="laboran">Laboran</option>
                     </select>
@@ -137,328 +90,191 @@ require __DIR__ . '/../../includes/header.php';
             </div>
 
             <div>
-                <label for="nama" class="block text-sm font-medium">Nama lengkap</label>
-                <input
-                    id="nama"
-                    name="nama"
-                    type="text"
-                    required
-                    class="mt-2 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm
-                           focus:border-teal focus:outline-none"
-                >
+                <label for="nama" class="block text-sm font-medium text-gray-700">Nama Lengkap</label>
+                <input type="text" id="nama" name="nama" maxlength="100" required
+                       class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
             </div>
 
             <div>
-                <label for="email" class="block text-sm font-medium">Email</label>
-                <input
-                    id="email"
-                    name="email"
-                    type="email"
-                    required
-                    class="mt-2 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm
-                           focus:border-teal focus:outline-none"
-                >
+                <label for="email" class="block text-sm font-medium text-gray-700">Email</label>
+                <input type="email" id="email" name="email" maxlength="100" required
+                       class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
             </div>
 
             <div class="grid gap-4 sm:grid-cols-2">
                 <div>
-                    <label for="status" class="block text-sm font-medium">Status</label>
-                    <select
-                        id="status"
-                        name="status"
-                        class="mt-2 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm
-                               focus:border-teal focus:outline-none"
-                    >
+                    <label for="status" class="block text-sm font-medium text-gray-700">Status</label>
+                    <select id="status" name="status"
+                            class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
                         <option value="aktif">Aktif</option>
                         <option value="nonaktif">Nonaktif</option>
                     </select>
                 </div>
-
                 <div>
-                    <label for="password" class="block text-sm font-medium">Password</label>
-                    <input
-                        id="password"
-                        name="password"
-                        type="password"
-                        class="mt-2 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm
-                               focus:border-teal focus:outline-none"
-                    >
+                    <label for="password" class="block text-sm font-medium text-gray-700">Password</label>
+                    <input type="password" id="password" name="password"
+                           class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
                 </div>
             </div>
 
-            <p id="password-hint" class="font-mono text-[11px] text-ink/45">Minimal 8 karakter.</p>
-
-            <!-- Muncul saat laboran mengedit akunnya sendiri -->
-            <p
-                id="self-note"
-                class="hidden rounded-lg border-l-2 border-amber bg-amber/5 px-4 py-2.5 text-sm text-amber"
-            >
-                Ini akun yang sedang kamu pakai. Role dan status dikunci agar kamu
-                tidak kehilangan akses.
+            <p id="info-password" class="text-xs text-gray-500">Minimal 8 karakter.</p>
+            <p id="catatan-akun-sendiri" style="display:none;" class="rounded-lg bg-yellow-50 p-3 text-xs text-yellow-800">
+                Ini akun yang sedang kamu pakai. Role dan status tidak bisa diubah agar tidak terkunci.
             </p>
+            <p id="error-user" style="display:none;" class="rounded-lg bg-red-50 p-3 text-sm text-red-700"></p>
 
-            <p id="form-error" class="hidden rounded-lg border-l-2 border-rose bg-rose/5 px-4 py-2.5 text-sm text-rose"></p>
-
-            <div class="flex items-center justify-end gap-2 border-t border-line pt-4">
-                <button
-                    type="button"
-                    id="btn-cancel"
-                    class="rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-ink/70
-                           hover:border-ink/30 hover:text-ink"
-                >Batal</button>
-
-                <button
-                    type="submit"
-                    id="btn-submit"
-                    class="rounded-lg bg-teal px-4 py-2.5 text-sm font-semibold text-white
-                           hover:bg-teal-deep disabled:opacity-60"
-                >Simpan</button>
+            <div class="flex justify-end gap-2 border-t border-gray-200 pt-4">
+                <button type="button" id="btn-batal-user"
+                        class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                    Batal
+                </button>
+                <button type="submit" id="btn-simpan-user"
+                        class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                    Simpan
+                </button>
             </div>
         </form>
     </div>
 </div>
 
 <script>
-    jQuery(function ($) {
-        const ENDPOINT = '<?= e(url('ajax/ajax_users.php')) ?>';
-        const MY_ID    = <?= (int) $_SESSION['user_id'] ?>;
+$(document).ready(function () {
+    var urlAjax = '<?= e(url('ajax/ajax_users.php')) ?>';
+    var myId = <?= (int) $_SESSION['user_id'] ?>;
+    var timerCari = null;
 
-        let searchTimer = null;
+    function muatUser() {
+        $.ajax({
+            url: urlAjax,
+            type: 'GET',
+            dataType: 'json',
+            data: {
+                action: 'list',
+                q: $('#cari-user').val()
+            },
+            success: function (response) {
+                var users = response.data.users;
+                $('#jumlah-user').text('Total: ' + response.data.total + ' user');
+                $('#tbody-user').html('');
 
-        // ------------------------------------------------------------------
-        // Fungsi bantu tampilan
-        // ------------------------------------------------------------------
+                if (users.length === 0) {
+                    $('#tbody-user').append('<tr><td colspan="5" class="px-4 py-8 text-center text-gray-500">Data user tidak ditemukan.</td></tr>');
+                    return;
+                }
 
-        // Mengamankan teks sebelum dimasukkan ke HTML.
-        function esc(text) {
-            return String(text === null || text === undefined ? '' : text)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
-        }
+                $.each(users, function (index, u) {
+                    var badgeRole = u.role === 'laboran'
+                        ? '<span class="rounded bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">Laboran</span>'
+                        : '<span class="rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">Peminjam</span>';
 
-        function labelRole(role) {
-            if (role === 'laboran') {
-                return '<span class="rounded-full bg-teal-soft px-2.5 py-0.5 text-xs font-semibold text-teal-deep">Laboran</span>';
-            }
+                    var badgeStatus = u.status === 'aktif'
+                        ? '<span class="rounded bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-700">Aktif</span>'
+                        : '<span class="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">Nonaktif</span>';
 
-            return '<span class="rounded-full border border-line bg-paper px-2.5 py-0.5 text-xs font-medium text-ink/65">Peminjam</span>';
-        }
+                    var tandaSendiri = Number(u.id) === myId ? ' <span class="text-xs text-blue-600">(Anda)</span>' : '';
 
-        function labelStatus(status) {
-            if (status === 'aktif') {
-                return '<span class="text-xs font-medium text-teal-deep">&#9679; Aktif</span>';
-            }
-
-            return '<span class="text-xs font-medium text-amber">&#9679; Nonaktif</span>';
-        }
-
-        // ------------------------------------------------------------------
-        // Menampilkan daftar user ke tabel
-        // ------------------------------------------------------------------
-        function tampilkanUser(users, total) {
-            const $rows = $('#user-rows');
-
-            $('#user-count').text(total + ' akun');
-
-            // Kalau hasilnya kosong.
-            if (users.length === 0) {
-                $rows.html(
-                    '<tr><td colspan="5" class="px-5 py-12 text-center text-sm text-ink/50">' +
-                    'Tidak ada user yang cocok.' +
-                    '</td></tr>'
-                );
-                return;
-            }
-
-            let html = '';
-
-            users.forEach(function (user) {
-                const tandaSendiri = Number(user.id) === MY_ID
-                    ? ' <span class="rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-semibold text-teal-deep">Anda</span>'
-                    : '';
-
-                html +=
-                    '<tr class="border-b border-line last:border-0 hover:bg-paper/70">' +
-                        '<td class="px-5 py-4">' +
-                            '<p class="font-medium">' + esc(user.nama) + tandaSendiri + '</p>' +
-                            '<p class="mt-0.5 text-xs text-ink/50">' + esc(user.email) + '</p>' +
-                        '</td>' +
-                        '<td class="px-5 py-4 font-mono text-xs text-ink/70">' + esc(user.nrp_nip) + '</td>' +
-                        '<td class="px-5 py-4">' + labelRole(user.role) + '</td>' +
-                        '<td class="px-5 py-4">' + labelStatus(user.status) + '</td>' +
-                        '<td class="px-5 py-4 text-right">' +
-                            '<button type="button" class="btn-edit rounded-lg border border-line px-3 py-1.5 ' +
-                            'text-xs font-medium text-ink/70 hover:border-teal/40 hover:text-teal" ' +
-                            'data-id="' + Number(user.id) + '">Edit</button>' +
+                    var baris = '<tr class="border-b border-gray-100">' +
+                        '<td class="px-4 py-3"><div class="font-medium text-gray-900">' + esc(u.nama) + tandaSendiri + '</div>' +
+                            '<div class="text-xs text-gray-500">' + esc(u.email) + '</div></td>' +
+                        '<td class="px-4 py-3">' + esc(u.nrp_nip) + '</td>' +
+                        '<td class="px-4 py-3">' + badgeRole + '</td>' +
+                        '<td class="px-4 py-3">' + badgeStatus + '</td>' +
+                        '<td class="px-4 py-3 text-right">' +
+                            '<button type="button" data-id="' + Number(u.id) + '" class="btn-edit-user rounded border border-gray-300 px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">Edit</button>' +
                         '</td>' +
                     '</tr>';
-            });
 
-            $rows.html(html);
-        }
-
-        // ------------------------------------------------------------------
-        // Mengambil data user dari server
-        // ------------------------------------------------------------------
-        function muatUser(keyword) {
-            $.getJSON(ENDPOINT, { action: 'list', q: keyword })
-                .done(function (res) {
-                    if (!res.success) {
-                        showToast(res.message, 'error');
-                        return;
-                    }
-
-                    tampilkanUser(res.data.users, res.data.total);
-                })
-                .fail(function () {
-                    showToast('Gagal memuat data user.', 'error');
+                    $('#tbody-user').append(baris);
                 });
-        }
-
-        // ------------------------------------------------------------------
-        // Buka / tutup modal
-        // ------------------------------------------------------------------
-        function bukaModal(judul, deskripsi) {
-            $('#modal-title').text(judul);
-            $('#modal-desc').text(deskripsi);
-            $('#form-error').addClass('hidden').text('');
-            $('#user-modal').removeClass('hidden').addClass('flex');
-        }
-
-        function tutupModal() {
-            $('#user-modal').addClass('hidden').removeClass('flex');
-        }
-
-        function kosongkanForm() {
-            document.getElementById('user-form').reset();
-            $('#user-id').val('');
-            $('#form-error').addClass('hidden').text('');
-        }
-
-        // Kunci role & status saat mengedit akun sendiri.
-        function kunciAkunSendiri(isSelf) {
-            $('#role option, #status option').prop('disabled', false);
-
-            if (isSelf) {
-                $('#role option[value="peminjam"]').prop('disabled', true);
-                $('#status option[value="nonaktif"]').prop('disabled', true);
-            }
-
-            $('#self-note').toggleClass('hidden', !isSelf);
-        }
-
-        // ------------------------------------------------------------------
-        // Tombol tambah user
-        // ------------------------------------------------------------------
-        $('#btn-add').on('click', function () {
-            kosongkanForm();
-            kunciAkunSendiri(false);
-
-            $('#password').prop('required', true);
-            $('#password-hint').text('Minimal 8 karakter.');
-
-            bukaModal('Tambah user', 'Buat akun baru untuk laboran atau peminjam.');
-            $('#nrp_nip').trigger('focus');
-        });
-
-        // ------------------------------------------------------------------
-        // Tombol edit user
-        // ------------------------------------------------------------------
-        $('#user-rows').on('click', '.btn-edit', function () {
-            const id = $(this).data('id');
-
-            $.getJSON(ENDPOINT, { action: 'get', id: id })
-                .done(function (res) {
-                    if (!res.success) {
-                        showToast(res.message, 'error');
-                        return;
-                    }
-
-                    const user = res.data.user;
-
-                    kosongkanForm();
-
-                    $('#user-id').val(user.id);
-                    $('#nrp_nip').val(user.nrp_nip);
-                    $('#nama').val(user.nama);
-                    $('#email').val(user.email);
-                    $('#role').val(user.role);
-                    $('#status').val(user.status);
-
-                    $('#password').prop('required', false);
-                    $('#password-hint').text('Kosongkan jika password tidak diubah.');
-
-                    kunciAkunSendiri(Number(user.id) === MY_ID);
-
-                    bukaModal('Edit user', 'Perbarui data, role, atau status akun.');
-                })
-                .fail(function () {
-                    showToast('Gagal memuat detail user.', 'error');
-                });
-        });
-
-        // ------------------------------------------------------------------
-        // Simpan form (tambah atau edit)
-        // ------------------------------------------------------------------
-        $('#user-form').on('submit', function (event) {
-            event.preventDefault();
-
-            const id     = $('#user-id').val();
-            const action = id ? 'update' : 'create';
-            const $btn   = $('#btn-submit');
-
-            $btn.prop('disabled', true).text('Menyimpan...');
-
-            $.ajax({
-                url: ENDPOINT,
-                method: 'POST',
-                dataType: 'json',
-                data: $(this).serialize() + '&action=' + action,
-            })
-                .done(function (res) {
-                    if (!res.success) {
-                        $('#form-error').removeClass('hidden').text(res.message);
-                        return;
-                    }
-
-                    tutupModal();
-                    showToast(res.message, 'ok');
-                    muatUser($('#search').val().trim());
-                })
-                .fail(function (xhr) {
-                    const pesan = xhr.responseJSON ? xhr.responseJSON.message : 'Gagal menyimpan data.';
-                    $('#form-error').removeClass('hidden').text(pesan);
-                })
-                .always(function () {
-                    $btn.prop('disabled', false).text('Simpan');
-                });
-        });
-
-        // ------------------------------------------------------------------
-        // Pencarian langsung saat mengetik (tanpa reload)
-        // ------------------------------------------------------------------
-        $('#search').on('input', function () {
-            const keyword = $(this).val().trim();
-
-            clearTimeout(searchTimer);
-            searchTimer = setTimeout(function () {
-                muatUser(keyword);
-            }, 250);
-        });
-
-        // Tutup modal lewat tombol batal, klik latar, atau tombol Escape.
-        $('#btn-cancel, #modal-backdrop').on('click', tutupModal);
-
-        $(document).on('keydown', function (event) {
-            if (event.key === 'Escape') {
-                tutupModal();
+            },
+            error: function (xhr) {
+                $('#tbody-user').html('<tr><td colspan="5" class="px-4 py-8 text-center text-red-600">' + esc(ambilPesanGagal(xhr)) + '</td></tr>');
             }
         });
+    }
 
-        // Muat data saat halaman pertama kali dibuka.
-        muatUser('');
+    $('#cari-user').on('keyup', function () {
+        clearTimeout(timerCari);
+        timerCari = setTimeout(function () {
+            muatUser();
+        }, 250);
     });
+
+    $('#btn-tambah-user').click(function () {
+        $('#judul-modal-user').text('Tambah User Baru');
+        $('#form-user')[0].reset();
+        $('#user-id').val('');
+        $('#password').prop('required', true);
+        $('#info-password').text('Minimal 8 karakter (wajib diisi).');
+        $('#catatan-akun-sendiri').hide();
+        $('#error-user').hide();
+        $('#modal-user').show();
+    });
+
+    $('#tbody-user').on('click', '.btn-edit-user', function () {
+        var id = $(this).data('id');
+
+        $.ajax({
+            url: urlAjax,
+            type: 'GET',
+            dataType: 'json',
+            data: { action: 'get', id: id },
+            success: function (response) {
+                var u = response.data.user;
+                $('#judul-modal-user').text('Edit User');
+                $('#user-id').val(u.id);
+                $('#nrp_nip').val(u.nrp_nip);
+                $('#nama').val(u.nama);
+                $('#email').val(u.email);
+                $('#role').val(u.role);
+                $('#status').val(u.status);
+                $('#password').val('').prop('required', false);
+                $('#info-password').text('Kosongkan jika tidak ingin mengganti password.');
+                $('#error-user').hide();
+
+                if (Number(u.id) === myId) {
+                    $('#catatan-akun-sendiri').show();
+                } else {
+                    $('#catatan-akun-sendiri').hide();
+                }
+
+                $('#modal-user').show();
+            },
+            error: function (xhr) {
+                showToast(ambilPesanGagal(xhr), 'error');
+            }
+        });
+    });
+
+    $('#btn-batal-user').click(function () {
+        $('#modal-user').hide();
+    });
+
+    $('#form-user').submit(function (e) {
+        e.preventDefault();
+        var aksi = $('#user-id').val() === '' ? 'create' : 'update';
+        $('#btn-simpan-user').prop('disabled', true).text('Menyimpan...');
+
+        $.ajax({
+            url: urlAjax,
+            type: 'POST',
+            dataType: 'json',
+            data: $(this).serialize() + '&action=' + aksi,
+            success: function (response) {
+                $('#modal-user').hide();
+                showToast(response.message, 'ok');
+                muatUser();
+            },
+            error: function (xhr) {
+                $('#error-user').text(ambilPesanGagal(xhr)).show();
+            },
+            complete: function () {
+                $('#btn-simpan-user').prop('disabled', false).text('Simpan');
+            }
+        });
+    });
+
+    muatUser();
+});
 </script>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>

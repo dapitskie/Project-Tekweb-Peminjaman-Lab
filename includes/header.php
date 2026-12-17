@@ -1,112 +1,40 @@
 <?php
-/**
- * includes/header.php
- *
- * Bagian atas semua halaman: tag <head>, CDN Tailwind CSS, CDN jQuery,
- * font, dan warna dasar proyek.
- *
- * Sebelum meng-include file ini, halaman sebaiknya mengisi:
- *   $pageTitle  : judul tab browser
- *   $activeMenu : menu sidebar yang sedang aktif
- *   $pageLayout : 'app' (ada sidebar) atau 'auth' (tanpa sidebar)
- */
+// Bagian atas halaman: memuat Tailwind CSS CDN & jQuery CDN sesuai materi kuliah
 
 require_once __DIR__ . '/../config/helpers.php';
 
 if (!isset($pageTitle)) {
     $pageTitle = 'SimLab';
 }
-
 if (!isset($pageLayout)) {
     $pageLayout = 'app';
 }
-
 if (!isset($activeMenu)) {
     $activeMenu = '';
 }
 ?>
 <!DOCTYPE html>
-<html lang="id" class="h-full">
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= e($pageTitle) ?> | SimLab</title>
+    <title><?= e($pageTitle) ?> - SimLab</title>
 
-    <!-- Font dari Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-        rel="stylesheet"
-    >
-
-    <!-- Tailwind CSS dan jQuery lewat CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-
-    <!-- Warna dan font khusus proyek -->
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        ink: '#0F201C',
-                        teal: {
-                            DEFAULT: '#0E5C4B',
-                            deep: '#0A3F34',
-                            soft: '#E4EDE9',
-                        },
-                        paper: '#F3F5F1',
-                        line: '#D9E1DA',
-                        amber: '#B4761B',
-                        rose: '#A63D40',
-                    },
-                    fontFamily: {
-                        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
-                        mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
-                    },
-                },
-            },
-        };
-    </script>
-
-    <style>
-        /* Garis kotak-kotak seperti buku laboratorium. */
-        .lab-grid {
-            background-image:
-                linear-gradient(to right, rgba(255, 255, 255, .07) 1px, transparent 1px),
-                linear-gradient(to bottom, rgba(255, 255, 255, .07) 1px, transparent 1px);
-            background-size: 28px 28px;
-        }
-
-        /* Garis tepi saat elemen sedang dipilih lewat keyboard. */
-        :focus-visible {
-            outline: 2px solid #0E5C4B;
-            outline-offset: 2px;
-        }
-    </style>
+    <!-- Tailwind CSS v4 Play CDN & jQuery 3.7.1 CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
 </head>
-<body class="h-full bg-paper font-sans text-ink antialiased">
+<body class="min-h-screen bg-gray-100 text-gray-800">
 <?php if ($pageLayout === 'app'): ?>
-<div class="flex min-h-full">
-    <?php require __DIR__ . '/sidebar.php'; ?>
+    <!-- Bar atas untuk tampilan HP -->
+    <div class="flex items-center justify-between bg-blue-900 px-4 py-3 text-white lg:hidden">
+        <span class="font-bold">SimLab</span>
+        <button type="button" id="btn-toggle-sidebar" class="rounded bg-blue-800 px-3 py-1 text-sm">
+            Menu
+        </button>
+    </div>
 
-    <div class="flex min-w-0 flex-1 flex-col">
-        <!-- Tombol menu, hanya muncul di layar kecil -->
-        <div class="flex items-center gap-3 border-b border-line bg-white px-4 py-3 lg:hidden">
-            <button
-                type="button"
-                id="sidebar-toggle"
-                class="-ml-2 rounded-lg p-2 text-ink/70 hover:bg-paper hover:text-ink"
-                aria-controls="sidebar"
-                aria-expanded="false"
-                aria-label="Buka navigasi"
-            >
-                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                    <path d="M4 7h16M4 12h16M4 17h16"/>
-                </svg>
-            </button>
-            <span class="font-mono text-[11px] tracking-[0.18em] text-teal">SIMLAB</span>
-        </div>
+    <div class="flex min-h-screen flex-col lg:flex-row">
+        <?php require __DIR__ . '/sidebar.php'; ?>
+        <main class="flex-1 p-4 sm:p-8">
 <?php endif; ?>

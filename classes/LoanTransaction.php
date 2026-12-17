@@ -1,15 +1,9 @@
 <?php
-/**
- * classes/LoanTransaction.php
- *
- * Transaksi peminjaman ala POS (Tahap 3).
- * Stok langsung dikurangi saat diajukan, lalu dikembalikan
- * kalau pengajuan diubah atau dibatalkan.
- */
+// Class transaksi pengajuan peminjaman ruangan & alat oleh peminjam (Tahap 3)
+// Stok alat langsung dikurangi saat pengajuan dibuat, dan dikembalikan jika pengajuan diedit/dibatalkan.
 
 require_once __DIR__ . '/../config/Database.php';
 
-// Supaya "hari ini" sesuai waktu Indonesia, bukan waktu UTC server.
 date_default_timezone_set('Asia/Jakarta');
 
 class LoanTransaction
@@ -21,261 +15,309 @@ class LoanTransaction
         $this->db = Database::getInstance()->getConnection();
     }
 
-    /**
-     * Bentrok = ruangan sudah disetujui untuk jam yang beririsan.
-     * Pengajuan pending boleh tumpang tindih. 08-10 dan 10-12 tidak bentrok.
-     * $exceptId: pengajuan yang tidak dihitung (saat edit atau persetujuan).
-     */
+    // Cek apakah ruangan sudah dipesan (status disetujui) pada tanggal dan jam yang beririsan
     public function checkLabConflict($labId, $tanggal, $jamMulai, $jamSelesai, $exceptId = 0)
     {
         $sql = "SELECT 1 FROM loans
-                WHERE lab_id = :lab_id AND tgl_pinjam = :tanggal AND status = 'disetujui'
-                  AND jam_mulai < :selesai AND jam_selesai > :mulai AND id <> :except_id
+                WHERE lab_id = :lab_id
+                  AND tgl_pinjam = :tanggal
+                  AND status = 'disetujui'
+                  AND jam_mulai < :selesai
+                  AND jam_selesai > :mulai
+                  AND id <> :except_id
                 LIMIT 1";
 
-        return $this->jalankan($sql, [
-            ':lab_id'    => $labId,
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            ':lab_id'    => (int) $labId,
             ':tanggal'   => $tanggal,
-            ':mulai'     => $jamMulai,
             ':selesai'   => $jamSelesai,
-            ':except_id' => $exceptId,
-        ])->fetchColumn() !== false;
+            ':mulai'     => $jamMulai,
+            ':except_id' => (int) $exceptId,
+        ]);
+
+        return $stmt->fetchColumn() !== false;
     }
 
-    /**
-     * $data: lab_id, tgl_pinjam, jam_mulai, jam_selesai, keperluan.
-     * $items: [equipment_id => jumlah].
-     *
-     * @return string kode transaksi
-     */
     public function createTransaction($userId, $data, $items)
     {
-        return $this->simpan(0, $userId, $data, $items);
+        $userId = (int) $userId;
+        $jadwal = $this->validasiJadwal($data);
+        $barang = $this->validasiItems($items, $jadwal['lab_id']);
+        $kode   = 'TRX-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
+
+        $this->db->beginTransaction();
+
+        try {
+            $this->cekDanKunciLab($jadwal, 0);
+
+            $sql = 'INSERT INTO loans (kode_transaksi, user_id, lab_id, tgl_pinjam, jam_mulai, jam_selesai, keperluan)
+                    VALUES (:kode, :user_id, :lab_id, :tgl, :mulai, :selesai, :keperluan)';
+
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute([
+                ':kode'      => $kode,
+                ':user_id'   => $userId,
+                ':lab_id'    => $jadwal['lab_id'],
+                ':tgl'       => $jadwal['tgl_pinjam'],
+                ':mulai'     => $jadwal['jam_mulai'],
+                ':selesai'   => $jadwal['jam_selesai'],
+                ':keperluan' => $jadwal['keperluan'],
+            ]);
+
+            $loanId = (int) $this->db->lastInsertId();
+            $this->kunciStokDanSimpanDetail($loanId, $barang);
+
+            $this->db->commit();
+            return $kode;
+        } catch (Exception $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
     }
 
     public function updatePendingLoan($loanId, $userId, $data, $items)
     {
-        $this->simpan($loanId, $userId, $data, $items);
-    }
+        $loanId = (int) $loanId;
+        $userId = (int) $userId;
+        $jadwal = $this->validasiJadwal($data);
+        $barang = $this->validasiItems($items, $jadwal['lab_id']);
 
-    /**
-     * Stok dikembalikan, lalu pengajuan pending dihapus permanen.
-     */
-    public function cancelPendingLoan($loanId, $userId)
-    {
         $this->db->beginTransaction();
 
         try {
-            $this->lockPendingLoan($loanId, $userId);
-            $this->releaseItems($loanId);
-            $this->jalankan('DELETE FROM loans WHERE id = :id', [':id' => $loanId]);
+            $this->kunciPengajuanPending($loanId, $userId);
+            $this->kembalikanStokDanHapusDetail($loanId);
+            $this->cekDanKunciLab($jadwal, $loanId);
+
+            $sql = 'UPDATE loans
+                    SET lab_id = :lab_id,
+                        tgl_pinjam = :tgl,
+                        jam_mulai = :mulai,
+                        jam_selesai = :selesai,
+                        keperluan = :keperluan
+                    WHERE id = :id';
+
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute([
+                ':lab_id'    => $jadwal['lab_id'],
+                ':tgl'       => $jadwal['tgl_pinjam'],
+                ':mulai'     => $jadwal['jam_mulai'],
+                ':selesai'   => $jadwal['jam_selesai'],
+                ':keperluan' => $jadwal['keperluan'],
+                ':id'        => $loanId,
+            ]);
+
+            $this->kunciStokDanSimpanDetail($loanId, $barang);
+
             $this->db->commit();
+            return true;
         } catch (Exception $e) {
             $this->db->rollBack();
             throw $e;
         }
     }
 
-    /**
-     * Pengajuan milik user (terbaru di atas) beserta alatnya.
-     * Isi $loanId kalau hanya perlu satu pengajuan.
-     */
-    public function getUserLoans($userId, $loanId = null)
+    public function cancelPendingLoan($loanId, $userId)
+    {
+        $loanId = (int) $loanId;
+        $userId = (int) $userId;
+
+        $this->db->beginTransaction();
+
+        try {
+            $this->kunciPengajuanPending($loanId, $userId);
+            $this->kembalikanStokDanHapusDetail($loanId);
+
+            $stmt = $this->db->prepare('DELETE FROM loans WHERE id = :id');
+            $stmt->execute([':id' => $loanId]);
+
+            $this->db->commit();
+            return true;
+        } catch (Exception $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    public function getUserLoans($userId)
     {
         $sql = 'SELECT loans.*, labs.nama_lab
                 FROM loans
                 LEFT JOIN labs ON labs.id = loans.lab_id
-                WHERE loans.user_id = :user_id';
-        $params = [':user_id' => $userId];
+                WHERE loans.user_id = :user_id
+                ORDER BY loans.id DESC';
 
-        if ($loanId !== null) {
-            $sql .= ' AND loans.id = :id';
-            $params[':id'] = $loanId;
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([':user_id' => (int) $userId]);
+        $daftar = $stmt->fetchAll();
+
+        foreach ($daftar as $i => $loan) {
+            $daftar[$i]['items'] = $this->ambilDetailAlat($loan['id']);
         }
 
-        $loans = $this->jalankan($sql . ' ORDER BY loans.id DESC', $params)->fetchAll();
-
-        $sqlAlat = 'SELECT loan_details.equipment_id, loan_details.jumlah_pinjam, equipments.nama_alat
-                    FROM loan_details
-                    JOIN equipments ON equipments.id = loan_details.equipment_id
-                    WHERE loan_details.loan_id = :id
-                    ORDER BY equipments.kode_alat';
-
-        foreach ($loans as $index => $loan) {
-            $loans[$index]['items'] = $this->jalankan($sqlAlat, [':id' => $loan['id']])->fetchAll();
-        }
-
-        return $loans;
+        return $daftar;
     }
 
-    /**
-     * null kalau tidak ada atau milik orang lain.
-     */
     public function getUserLoan($loanId, $userId)
     {
-        return $this->getUserLoans($userId, $loanId)[0] ?? null;
-    }
+        $sql = 'SELECT loans.*, labs.nama_lab
+                FROM loans
+                LEFT JOIN labs ON labs.id = loans.lab_id
+                WHERE loans.id = :id AND loans.user_id = :user_id
+                LIMIT 1';
 
-    // ------------------------------------------------------------------
-    // Fungsi bantu
-    // ------------------------------------------------------------------
-
-    private function jalankan($sql, $params)
-    {
         $stmt = $this->db->prepare($sql);
-        $stmt->execute($params);
+        $stmt->execute([
+            ':id'      => (int) $loanId,
+            ':user_id' => (int) $userId,
+        ]);
+        $loan = $stmt->fetch();
 
-        return $stmt;
-    }
-
-    /**
-     * Membuat ($loanId = 0) atau mengubah pengajuan secara atomik:
-     * kalau satu langkah gagal, semuanya dibatalkan (rollBack).
-     */
-    private function simpan($loanId, $userId, $data, $items)
-    {
-        $loan  = $this->validateLoan($data);
-        $items = $this->validateItems($items, $loan['lab_id']);
-        $kode  = 'TRX-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
-        $nilai = [
-            ':lab_id'    => $loan['lab_id'],
-            ':tanggal'   => $loan['tgl_pinjam'],
-            ':mulai'     => $loan['jam_mulai'],
-            ':selesai'   => $loan['jam_selesai'],
-            ':keperluan' => $loan['keperluan'],
-        ];
-
-        $this->db->beginTransaction();
-
-        try {
-            if ($loanId > 0) {
-                $this->lockPendingLoan($loanId, $userId);
-                $this->releaseItems($loanId);
-            }
-
-            $this->lockLab($loan, $loanId);
-
-            if ($loanId > 0) {
-                $sql = 'UPDATE loans SET lab_id = :lab_id, tgl_pinjam = :tanggal, jam_mulai = :mulai,
-                        jam_selesai = :selesai, keperluan = :keperluan WHERE id = :id';
-                $this->jalankan($sql, $nilai + [':id' => $loanId]);
-            } else {
-                $sql = 'INSERT INTO loans (kode_transaksi, user_id, lab_id, tgl_pinjam, jam_mulai, jam_selesai, keperluan)
-                        VALUES (:kode, :user_id, :lab_id, :tanggal, :mulai, :selesai, :keperluan)';
-                $this->jalankan($sql, $nilai + [':kode' => $kode, ':user_id' => $userId]);
-                $loanId = (int) $this->db->lastInsertId();
-            }
-
-            $this->reserveItems($loanId, $items);
-            $this->db->commit();
-        } catch (Exception $e) {
-            $this->db->rollBack();
-            throw $e;
+        if ($loan === false) {
+            return null;
         }
 
-        return $kode;
+        $loan['items'] = $this->ambilDetailAlat($loan['id']);
+        return $loan;
     }
 
-    /**
-     * FOR UPDATE mengunci baris supaya tidak diubah bersamaan.
-     */
-    private function lockPendingLoan($loanId, $userId)
+    private function ambilDetailAlat($loanId)
     {
-        $status = $this->jalankan(
-            'SELECT status FROM loans WHERE id = :id AND user_id = :user_id FOR UPDATE',
-            [':id' => $loanId, ':user_id' => $userId]
-        )->fetchColumn();
+        $sql = 'SELECT loan_details.equipment_id,
+                       loan_details.jumlah_pinjam,
+                       loan_details.kondisi_kembali,
+                       loan_details.catatan_kembali,
+                       equipments.kode_alat,
+                       equipments.nama_alat
+                FROM loan_details
+                JOIN equipments ON equipments.id = loan_details.equipment_id
+                WHERE loan_details.loan_id = :id
+                ORDER BY equipments.kode_alat ASC';
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([':id' => (int) $loanId]);
+        return $stmt->fetchAll();
+    }
+
+    private function kunciPengajuanPending($loanId, $userId)
+    {
+        $stmt = $this->db->prepare('SELECT status FROM loans WHERE id = :id AND user_id = :user_id FOR UPDATE');
+        $stmt->execute([
+            ':id'      => $loanId,
+            ':user_id' => $userId,
+        ]);
+        $status = $stmt->fetchColumn();
 
         if ($status !== 'pending') {
-            throw new InvalidArgumentException('Pengajuan pending tidak ditemukan.');
+            throw new InvalidArgumentException('Pengajuan berstatus pending tidak ditemukan.');
         }
     }
 
-    private function lockLab($loan, $exceptId)
+    private function cekDanKunciLab($jadwal, $exceptId)
     {
-        if ($loan['lab_id'] === null) {
+        if ($jadwal['lab_id'] === null) {
             return;
         }
 
-        $status = $this->jalankan(
-            'SELECT status FROM labs WHERE id = :id FOR UPDATE',
-            [':id' => $loan['lab_id']]
-        )->fetchColumn();
+        $stmt = $this->db->prepare('SELECT status FROM labs WHERE id = :id FOR UPDATE');
+        $stmt->execute([':id' => $jadwal['lab_id']]);
+        $statusLab = $stmt->fetchColumn();
 
-        if ($status !== 'tersedia') {
-            throw new InvalidArgumentException('Ruangan lab tidak tersedia.');
+        if ($statusLab !== 'tersedia') {
+            throw new InvalidArgumentException('Ruangan lab sedang tidak tersedia.');
         }
 
-        if ($this->checkLabConflict($loan['lab_id'], $loan['tgl_pinjam'], $loan['jam_mulai'], $loan['jam_selesai'], $exceptId)) {
-            throw new InvalidArgumentException('Jadwal bentrok: ruangan sudah dipesan pada jam tersebut.');
+        if ($this->checkLabConflict($jadwal['lab_id'], $jadwal['tgl_pinjam'], $jadwal['jam_mulai'], $jadwal['jam_selesai'], $exceptId)) {
+            throw new InvalidArgumentException('Jadwal bentrok: ruangan sudah disetujui untuk peminjam lain pada jam tersebut.');
         }
     }
 
-    private function reserveItems($loanId, $items)
+    private function kunciStokDanSimpanDetail($loanId, $barang)
     {
-        foreach ($items as $equipmentId => $jumlah) {
-            // Stok hanya berkurang kalau masih cukup (dicek langsung oleh MySQL).
-            $berubah = $this->jalankan(
-                'UPDATE equipments SET stok_tersedia = stok_tersedia - :jumlah
-                 WHERE id = :id AND stok_tersedia >= :minimal',
-                [':jumlah' => $jumlah, ':id' => $equipmentId, ':minimal' => $jumlah]
-            )->rowCount();
+        $stmtKurang = $this->db->prepare(
+            'UPDATE equipments
+             SET stok_tersedia = stok_tersedia - :jumlah
+             WHERE id = :id AND stok_tersedia >= :minimal'
+        );
 
-            if ($berubah === 0) {
-                throw new InvalidArgumentException('Stok alat tidak mencukupi. Periksa lagi jumlah pinjam.');
+        $stmtInsert = $this->db->prepare(
+            'INSERT INTO loan_details (loan_id, equipment_id, jumlah_pinjam)
+             VALUES (:loan_id, :equipment_id, :jumlah)'
+        );
+
+        foreach ($barang as $equipmentId => $jumlah) {
+            $stmtKurang->execute([
+                ':jumlah'  => $jumlah,
+                ':id'      => $equipmentId,
+                ':minimal' => $jumlah,
+            ]);
+
+            if ($stmtKurang->rowCount() === 0) {
+                throw new InvalidArgumentException('Stok salah satu alat tidak mencukupi. Silakan periksa kembali jumlah pinjam.');
             }
 
-            $this->jalankan(
-                'INSERT INTO loan_details (loan_id, equipment_id, jumlah_pinjam) VALUES (:loan_id, :equipment_id, :jumlah)',
-                [':loan_id' => $loanId, ':equipment_id' => $equipmentId, ':jumlah' => $jumlah]
-            );
+            $stmtInsert->execute([
+                ':loan_id'      => $loanId,
+                ':equipment_id' => $equipmentId,
+                ':jumlah'       => $jumlah,
+            ]);
         }
     }
 
-    /**
-     * Mengembalikan stok (tidak melebihi stok_total) lalu menghapus rincian alatnya.
-     */
-    private function releaseItems($loanId)
+    private function kembalikanStokDanHapusDetail($loanId)
     {
-        $rows = $this->jalankan(
-            'SELECT equipment_id, jumlah_pinjam FROM loan_details WHERE loan_id = :id FOR UPDATE',
-            [':id' => $loanId]
-        )->fetchAll();
+        $stmt = $this->db->prepare('SELECT equipment_id, jumlah_pinjam FROM loan_details WHERE loan_id = :id ORDER BY equipment_id ASC FOR UPDATE');
+        $stmt->execute([':id' => $loanId]);
+        $rows = $stmt->fetchAll();
 
         foreach ($rows as $row) {
-            $this->jalankan(
-                'UPDATE equipments SET stok_tersedia = LEAST(stok_total, stok_tersedia + :jumlah) WHERE id = :id',
-                [':jumlah' => $row['jumlah_pinjam'], ':id' => $row['equipment_id']]
-            );
+            $eqId = (int) $row['equipment_id'];
+            $jml  = (int) $row['jumlah_pinjam'];
+
+            $stmtAlat = $this->db->prepare('SELECT stok_total, stok_tersedia FROM equipments WHERE id = :id FOR UPDATE');
+            $stmtAlat->execute([':id' => $eqId]);
+            $alat = $stmtAlat->fetch();
+
+            if ($alat !== false) {
+                $stokBaru = (int) $alat['stok_tersedia'] + $jml;
+                if ($stokBaru > (int) $alat['stok_total']) {
+                    $stokBaru = (int) $alat['stok_total'];
+                }
+
+                $stmtUp = $this->db->prepare('UPDATE equipments SET stok_tersedia = :stok WHERE id = :id');
+                $stmtUp->execute([':stok' => $stokBaru, ':id' => $eqId]);
+            }
         }
 
-        $this->jalankan('DELETE FROM loan_details WHERE loan_id = :id', [':id' => $loanId]);
+        $stmtDel = $this->db->prepare('DELETE FROM loan_details WHERE loan_id = :id');
+        $stmtDel->execute([':id' => $loanId]);
     }
 
-    private function validateLoan($data)
+    private function validasiJadwal($data)
     {
-        $tanggal   = trim($data['tgl_pinjam'] ?? '');
-        $mulai     = trim($data['jam_mulai'] ?? '');
-        $selesai   = trim($data['jam_selesai'] ?? '');
-        $keperluan = trim($data['keperluan'] ?? '');
-        $labId     = (int) ($data['lab_id'] ?? 0);
-        $polaJam   = '/^([01]\d|2[0-3]):[0-5]\d$/';
-        $cek       = DateTime::createFromFormat('Y-m-d', $tanggal);
+        $tanggal   = isset($data['tgl_pinjam']) && is_string($data['tgl_pinjam']) ? trim($data['tgl_pinjam']) : '';
+        $mulai     = isset($data['jam_mulai']) && is_string($data['jam_mulai']) ? trim($data['jam_mulai']) : '';
+        $selesai   = isset($data['jam_selesai']) && is_string($data['jam_selesai']) ? trim($data['jam_selesai']) : '';
+        $keperluan = isset($data['keperluan']) && is_string($data['keperluan']) ? trim($data['keperluan']) : '';
+        $labId     = isset($data['lab_id']) && !is_array($data['lab_id']) ? (int) $data['lab_id'] : 0;
 
-        if ($cek === false || $cek->format('Y-m-d') !== $tanggal) {
-            throw new InvalidArgumentException('Tanggal pinjam wajib diisi dengan benar.');
+        $cekTgl = DateTime::createFromFormat('Y-m-d', $tanggal);
+        if ($cekTgl === false || $cekTgl->format('Y-m-d') !== $tanggal) {
+            throw new InvalidArgumentException('Tanggal pinjam tidak valid.');
         }
 
         if ($tanggal < date('Y-m-d')) {
             throw new InvalidArgumentException('Tanggal pinjam tidak boleh sebelum hari ini.');
         }
 
+        $polaJam = '/^([01]\d|2[0-3]):[0-5]\d$/';
         if (!preg_match($polaJam, $mulai) || !preg_match($polaJam, $selesai)) {
-            throw new InvalidArgumentException('Jam mulai dan jam selesai wajib diisi.');
+            throw new InvalidArgumentException('Format jam mulai dan jam selesai harus HH:MM.');
         }
 
         if ($tanggal === date('Y-m-d') && $mulai < date('H:i')) {
-            throw new InvalidArgumentException('Jam mulai sudah lewat.');
+            throw new InvalidArgumentException('Jam mulai untuk hari ini sudah lewat.');
         }
 
         if ($mulai >= $selesai) {
@@ -283,7 +325,7 @@ class LoanTransaction
         }
 
         if ($keperluan === '' || mb_strlen($keperluan) > 255) {
-            throw new InvalidArgumentException('Keperluan wajib diisi, maksimal 255 karakter.');
+            throw new InvalidArgumentException('Keperluan wajib diisi (maksimal 255 karakter).');
         }
 
         return [
@@ -295,27 +337,29 @@ class LoanTransaction
         ];
     }
 
-    private function validateItems($items, $labId)
+    private function validasiItems($items, $labId)
     {
-        $bersih = [];
+        if (!is_array($items)) {
+            $items = [];
+        }
 
+        $bersih = [];
         foreach ($items as $equipmentId => $jumlah) {
-            if (!preg_match('/^\d{1,6}$/', (string) $jumlah)) {
-                throw new InvalidArgumentException('Jumlah pinjam harus berupa angka bulat.');
+            if (is_array($jumlah) || !preg_match('/^\d{1,6}$/', trim((string) $jumlah))) {
+                throw new InvalidArgumentException('Jumlah pinjam alat harus berupa angka bulat.');
             }
 
-            if ((int) $jumlah > 0) {
-                $bersih[(int) $equipmentId] = (int) $jumlah;
+            $angka = (int) $jumlah;
+            if ($angka > 0) {
+                $bersih[(int) $equipmentId] = $angka;
             }
         }
 
         if ($labId === null && count($bersih) === 0) {
-            throw new InvalidArgumentException('Pilih minimal satu ruangan atau satu alat.');
+            throw new InvalidArgumentException('Pilih minimal satu ruangan lab atau satu alat praktikum.');
         }
 
-        // Urutan yang selalu sama mencegah dua transaksi saling mengunci.
         ksort($bersih);
-
         return $bersih;
     }
 }

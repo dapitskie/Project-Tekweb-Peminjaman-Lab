@@ -1,9 +1,5 @@
 <?php
-/**
- * views/auth/logout.php
- *
- * Keluar dari akun lalu kembali ke halaman login.
- */
+// Hapus session login lalu arahkan ke halaman login
 
 require_once __DIR__ . '/../../config/helpers.php';
 require_once __DIR__ . '/../../classes/Auth.php';

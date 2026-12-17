@@ -1,9 +1,5 @@
 <?php
-/**
- * views/loans/my_loans.php
- *
- * Riwayat peminjaman sendiri. Pengajuan pending bisa diedit atau dibatalkan.
- */
+// Halaman riwayat peminjaman milik peminjam sendiri (pengajuan pending masih bisa diedit / dibatalkan)
 
 require_once __DIR__ . '/../../config/helpers.php';
 require_once __DIR__ . '/../../classes/Auth.php';
@@ -16,225 +12,280 @@ if (!$auth->checkRole('peminjam')) {
     exit;
 }
 
-$pageTitle  = 'Riwayat peminjaman';
+$hariIni = date('Y-m-d');
+
+$pageTitle  = 'Riwayat Peminjaman';
 $pageLayout = 'app';
 $activeMenu = 'my_loans';
 require __DIR__ . '/../../includes/header.php';
 ?>
-<div class="mx-auto w-full max-w-6xl px-6 py-10 sm:px-10">
-    <header class="flex flex-wrap items-end justify-between gap-4">
+<div class="mx-auto max-w-6xl">
+    <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-extrabold tracking-tight">Riwayat peminjaman</h1>
-            <p class="mt-2 max-w-lg text-sm leading-relaxed text-ink/60">
-                Pengajuan berstatus pending masih bisa diubah atau dibatalkan.
-            </p>
+            <h1 class="text-2xl font-bold text-gray-900">Riwayat Peminjaman Saya</h1>
+            <p class="mt-1 text-sm text-gray-600">Pengajuan yang masih berstatus pending dapat diedit atau dibatalkan.</p>
         </div>
 
         <a href="<?= e(url('views/loans/create_loan.php')) ?>"
-           class="rounded-lg bg-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-deep"
-        >+ Ajukan peminjaman</a>
-    </header>
+           class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+            + Ajukan Peminjaman
+        </a>
+    </div>
 
-    <section class="mt-8 overflow-hidden rounded-xl border border-line bg-white">
+    <div class="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
         <div class="overflow-x-auto">
-            <table class="w-full min-w-[820px] border-collapse text-left text-sm">
+            <table class="w-full border-collapse text-left text-sm">
                 <thead>
-                    <tr class="border-b border-line text-xs font-semibold text-ink/45">
-                        <th scope="col" class="px-5 py-3">Kode</th>
-                        <th scope="col" class="px-5 py-3">Jadwal</th>
-                        <th scope="col" class="px-5 py-3">Ruangan &amp; alat</th>
-                        <th scope="col" class="px-5 py-3">Keperluan</th>
-                        <th scope="col" class="px-5 py-3">Status</th>
-                        <th scope="col" class="px-5 py-3 text-right">Aksi</th>
+                    <tr class="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-600">
+                        <th class="px-4 py-3">Kode</th>
+                        <th class="px-4 py-3">Jadwal</th>
+                        <th class="px-4 py-3">Ruangan &amp; Alat</th>
+                        <th class="px-4 py-3">Keperluan</th>
+                        <th class="px-4 py-3">Status</th>
+                        <th class="px-4 py-3 text-right">Aksi</th>
                     </tr>
                 </thead>
-                <tbody id="loan-rows">
-                    <tr><td colspan="6" class="px-5 py-10 text-center text-ink/45">Memuat riwayat...</td></tr>
+                <tbody id="tbody-riwayat">
+                    <tr>
+                        <td colspan="6" class="px-4 py-8 text-center text-gray-500">Memuat riwayat peminjaman...</td>
+                    </tr>
                 </tbody>
             </table>
         </div>
-    </section>
+    </div>
 </div>
 
-<!-- Modal form edit pengajuan -->
-<div id="loan-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4"
-     role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div id="modal-backdrop" class="absolute inset-0 bg-ink/45"></div>
+<!-- Modal edit pengajuan pending -->
+<div id="modal-edit-loan" style="display:none;" class="fixed inset-0 z-50 overflow-y-auto bg-black/50 p-4">
+    <div class="mx-auto mt-10 w-full max-w-lg rounded-xl bg-white p-6 shadow-lg">
+        <h2 class="text-lg font-bold text-gray-900">Edit Pengajuan Pending</h2>
 
-    <div class="relative max-h-full w-full max-w-lg overflow-y-auto rounded-xl border border-line bg-white shadow-xl">
-        <div class="border-b border-line px-6 py-4">
-            <h2 id="modal-title" class="text-lg font-bold">Edit pengajuan</h2>
-        </div>
-
-        <form id="loan-form" class="space-y-4 px-6 py-5">
+        <form id="form-edit-loan" class="mt-4 space-y-4">
             <input type="hidden" name="csrf_token" value="<?= e($auth->csrfToken()) ?>">
-            <input type="hidden" name="id" id="loan-id" value="">
+            <input type="hidden" name="id" id="edit-loan-id" value="">
 
             <div>
-                <label for="lab_id" class="block text-sm font-medium">Ruangan lab</label>
-                <select id="lab_id" name="lab_id" class="mt-2 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm"></select>
+                <label for="edit_lab_id" class="block text-sm font-medium text-gray-700">Ruangan Lab</label>
+                <select id="edit_lab_id" name="lab_id"
+                        class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"></select>
             </div>
 
-            <?php require __DIR__ . '/jadwal_fields.php'; ?>
+            <div>
+                <label for="edit_tgl_pinjam" class="block text-sm font-medium text-gray-700">Tanggal Pinjam</label>
+                <input type="date" id="edit_tgl_pinjam" name="tgl_pinjam" min="<?= e($hariIni) ?>" required
+                       class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+            </div>
 
-            <fieldset>
-                <legend class="text-sm font-medium">Jumlah alat (0 = tidak dipinjam)</legend>
-                <div id="item-fields" class="mt-2"></div>
-            </fieldset>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label for="edit_jam_mulai" class="block text-sm font-medium text-gray-700">Jam Mulai</label>
+                    <input type="time" id="edit_jam_mulai" name="jam_mulai" required
+                           class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                </div>
+                <div>
+                    <label for="edit_jam_selesai" class="block text-sm font-medium text-gray-700">Jam Selesai</label>
+                    <input type="time" id="edit_jam_selesai" name="jam_selesai" required
+                           class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                </div>
+            </div>
 
-            <p id="form-error" class="hidden rounded-lg border-l-2 border-rose bg-rose/5 px-4 py-2.5 text-sm text-rose"></p>
+            <div>
+                <label for="edit_keperluan" class="block text-sm font-medium text-gray-700">Keperluan</label>
+                <textarea id="edit_keperluan" name="keperluan" rows="2" maxlength="255" required
+                          class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"></textarea>
+            </div>
 
-            <div class="flex items-center justify-end gap-2 border-t border-line pt-4">
-                <button type="button" id="btn-close"
-                        class="rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-ink/70 hover:border-ink/30"
-                >Tutup</button>
-                <button type="submit" id="btn-submit"
-                        class="rounded-lg bg-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-deep disabled:opacity-60"
-                >Simpan</button>
+            <div>
+                <p class="text-sm font-medium text-gray-700">Jumlah Alat (isi 0 bila tidak dipinjam)</p>
+                <div id="daftar-edit-alat" class="mt-2 max-h-52 space-y-2 overflow-y-auto rounded-lg border border-gray-200 p-3"></div>
+            </div>
+
+            <p id="error-edit-loan" style="display:none;" class="rounded-lg bg-red-50 p-3 text-sm text-red-700"></p>
+
+            <div class="flex justify-end gap-2 border-t border-gray-200 pt-4">
+                <button type="button" id="btn-batal-edit-loan"
+                        class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                    Tutup
+                </button>
+                <button type="submit" id="btn-simpan-edit-loan"
+                        class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                    Simpan Perubahan
+                </button>
             </div>
         </form>
     </div>
 </div>
 
-<script src="<?= e(url('views/loans/loan.js')) ?>"></script>
 <script>
-    jQuery(function ($) {
-        const ENDPOINT = '<?= e(url('ajax/ajax_cart_loan.php')) ?>';
-        const TOKEN    = $('#loan-form input[name="csrf_token"]').val();
+$(document).ready(function () {
+    var urlAjax = '<?= e(url('ajax/ajax_cart_loan.php')) ?>';
+    var csrfToken = $('#form-edit-loan input[name="csrf_token"]').val();
 
-        function barisPesan(teks) {
-            return '<tr><td colspan="6" class="px-5 py-12 text-center text-ink/50">' + esc(teks) + '</td></tr>';
+    function badgeStatusLoan(status) {
+        if (status === 'pending') {
+            return '<span class="rounded bg-yellow-100 px-2 py-0.5 text-xs font-semibold text-yellow-800">Pending</span>';
         }
-
-        function tombol(kelas, id, label) {
-            return '<button type="button" class="' + kelas + ' rounded-lg border border-line px-3 py-1.5 ' +
-                'text-xs font-medium" data-id="' + Number(id) + '">' + label + '</button>';
+        if (status === 'disetujui') {
+            return '<span class="rounded bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">Disetujui</span>';
         }
-
-        function barisLoan(loan) {
-            const barang = loan.items.map(function (item) {
-                return esc(item.nama_alat) + ' &times; ' + Number(item.jumlah_pinjam);
-            });
-
-            if (loan.nama_lab) {
-                barang.unshift('<span class="font-medium">' + esc(loan.nama_lab) + '</span>');
-            }
-
-            let aksi = '';
-
-            if (loan.status === 'pending') {
-                aksi = '<span class="inline-flex gap-2">' +
-                    tombol('btn-edit text-ink/70 hover:text-teal', loan.id, 'Edit') +
-                    tombol('btn-cancel-loan text-rose hover:bg-rose/5', loan.id, 'Batalkan') + '</span>';
-            }
-
-            return '<tr class="border-b border-line align-top last:border-0">' +
-                '<td class="px-5 py-4 font-mono text-xs">' + esc(loan.kode_transaksi) + '</td>' +
-                '<td class="px-5 py-4">' + esc(loan.tgl_pinjam) + '<p class="text-xs text-ink/50">' +
-                    esc(loan.jam_mulai.slice(0, 5) + ' - ' + loan.jam_selesai.slice(0, 5)) + '</p></td>' +
-                '<td class="px-5 py-4">' + barang.join('<br>') + '</td>' +
-                '<td class="px-5 py-4 text-ink/70">' + esc(loan.keperluan) + '</td>' +
-                '<td class="px-5 py-4 text-xs font-medium capitalize">' + esc(loan.status) +
-                    '<p class="mt-1 text-ink/50">' + esc(loan.catatan_laboran) + '</p></td>' +
-                '<td class="px-5 py-4 text-right">' + aksi + '</td>' +
-            '</tr>';
+        if (status === 'ditolak') {
+            return '<span class="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">Ditolak</span>';
         }
+        return '<span class="rounded bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-700">Selesai</span>';
+    }
 
-        function muatRiwayat() {
-            $.getJSON(ENDPOINT, { action: 'loan_list' })
-                .done(function (res) {
-                    const rows = res.data.loans.map(barisLoan).join('');
+    function muatRiwayat() {
+        $.ajax({
+            url: urlAjax,
+            type: 'GET',
+            dataType: 'json',
+            data: { action: 'loan_list' },
+            success: function (response) {
+                var daftar = response.data.loans;
+                $('#tbody-riwayat').html('');
 
-                    $('#loan-rows').html(rows || barisPesan('Belum ada pengajuan.'));
-                })
-                .fail(function (xhr) {
-                    $('#loan-rows').html(barisPesan(pesanGagal(xhr)));
+                if (daftar.length === 0) {
+                    $('#tbody-riwayat').append('<tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">Belum ada riwayat pengajuan peminjaman.</td></tr>');
+                    return;
+                }
+
+                $.each(daftar, function (index, loan) {
+                    var barangHtml = '';
+                    if (loan.nama_lab) {
+                        barangHtml += '<div class="font-semibold text-gray-900">' + esc(loan.nama_lab) + '</div>';
+                    }
+                    if (loan.items && loan.items.length > 0) {
+                        $.each(loan.items, function (i, it) {
+                            barangHtml += '<div class="text-xs text-gray-600">- ' + esc(it.nama_alat) + ' (' + Number(it.jumlah_pinjam) + ' unit)</div>';
+                        });
+                    }
+
+                    var infoCatatan = '';
+                    if (loan.catatan_laboran) {
+                        infoCatatan = '<p class="mt-1 text-xs text-gray-500">Catatan: ' + esc(loan.catatan_laboran) + '</p>';
+                    }
+
+                    var aksiHtml = '<span class="text-xs text-gray-400">-</span>';
+                    if (loan.status === 'pending') {
+                        aksiHtml = '<button type="button" data-id="' + Number(loan.id) + '" class="btn-edit-loan mr-1 rounded border border-gray-300 px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">Edit</button>' +
+                                   '<button type="button" data-id="' + Number(loan.id) + '" class="btn-batal-loan rounded border border-red-200 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50">Batalkan</button>';
+                    }
+
+                    var jam = loan.jam_mulai.substring(0, 5) + ' - ' + loan.jam_selesai.substring(0, 5);
+
+                    var baris = '<tr class="border-b border-gray-100 align-top">' +
+                        '<td class="px-4 py-3 font-medium text-gray-900">' + esc(loan.kode_transaksi) + '</td>' +
+                        '<td class="px-4 py-3"><div>' + esc(loan.tgl_pinjam) + '</div><div class="text-xs text-gray-500">' + esc(jam) + '</div></td>' +
+                        '<td class="px-4 py-3">' + barangHtml + '</td>' +
+                        '<td class="px-4 py-3 text-gray-700">' + esc(loan.keperluan) + '</td>' +
+                        '<td class="px-4 py-3">' + badgeStatusLoan(loan.status) + infoCatatan + '</td>' +
+                        '<td class="px-4 py-3 text-right">' + aksiHtml + '</td>' +
+                    '</tr>';
+
+                    $('#tbody-riwayat').append(baris);
                 });
-        }
-
-        function tutupModal() {
-            $('#loan-modal').addClass('hidden').removeClass('flex');
-        }
-
-        // Mengisi form edit lalu menampilkannya.
-        function bukaModal(data) {
-            const loan = data.loan;
-            let labs   = '<option value="0">Tanpa ruangan</option>';
-
-            data.labs.forEach(function (lab) {
-                labs += '<option value="' + Number(lab.id) + '">' + esc(lab.nama_lab) + '</option>';
-            });
-
-            const alat = data.equipments.map(function (item) {
-                return '<label class="flex items-center justify-between gap-3 py-1.5 text-sm">' +
-                    '<span>' + esc(item.nama_alat) +
-                        ' <span class="text-xs text-ink/45">(maks ' + Number(item.maksimal) + ')</span></span>' +
-                    '<input type="number" name="items[' + Number(item.id) + ']" min="0" ' +
-                        'max="' + Number(item.maksimal) + '" value="' + Number(item.jumlah) + '" required ' +
-                        'class="w-20 rounded-lg border border-line px-2 py-1">' +
-                '</label>';
-            });
-
-            $('#loan-id').val(loan.id);
-            $('#lab_id').html(labs).val(loan.lab_id || 0);
-            $('#tgl_pinjam').val(loan.tgl_pinjam);
-            $('#jam_mulai').val(loan.jam_mulai.slice(0, 5));
-            $('#jam_selesai').val(loan.jam_selesai.slice(0, 5));
-            $('#keperluan').val(loan.keperluan);
-            $('#item-fields').html(alat.join(''));
-            $('#form-error').addClass('hidden').text('');
-            $('#loan-modal').removeClass('hidden').addClass('flex');
-        }
-
-        $('#loan-rows').on('click', '.btn-edit', function () {
-            $.getJSON(ENDPOINT, { action: 'loan_get', id: $(this).data('id') })
-                .done(function (res) {
-                    bukaModal(res.data);
-                })
-                .fail(gagal);
+            },
+            error: function (xhr) {
+                $('#tbody-riwayat').html('<tr><td colspan="6" class="px-4 py-8 text-center text-red-600">' + esc(ambilPesanGagal(xhr)) + '</td></tr>');
+            }
         });
+    }
 
-        $('#loan-form').on('submit', function (event) {
-            event.preventDefault();
+    $('#tbody-riwayat').on('click', '.btn-edit-loan', function () {
+        var id = $(this).data('id');
 
-            const $btn = $('#btn-submit').prop('disabled', true).text('Menyimpan...');
+        $.ajax({
+            url: urlAjax,
+            type: 'GET',
+            dataType: 'json',
+            data: { action: 'loan_get', id: id },
+            success: function (response) {
+                var loan = response.data.loan;
 
-            $.post(ENDPOINT, $(this).serialize() + '&action=loan_update', null, 'json')
-                .done(function (res) {
-                    tutupModal();
-                    showToast(res.message, 'ok');
-                    muatRiwayat();
-                })
-                .fail(function (xhr) {
-                    $('#form-error').removeClass('hidden').text(pesanGagal(xhr));
-                })
-                .always(function () {
-                    $btn.prop('disabled', false).text('Simpan');
+                $('#edit_lab_id').html('<option value="0">-- Tanpa Ruangan --</option>');
+                $.each(response.data.labs, function (index, lab) {
+                    $('#edit_lab_id').append('<option value="' + Number(lab.id) + '">' + esc(lab.nama_lab) + '</option>');
                 });
-        });
 
-        $('#loan-rows').on('click', '.btn-cancel-loan', function () {
-            if (!window.confirm('Batalkan pengajuan ini? Pengajuan akan dihapus permanen.')) {
-                return;
+                $('#daftar-edit-alat').html('');
+                $.each(response.data.equipments, function (index, item) {
+                    $('#daftar-edit-alat').append(
+                        '<div class="flex items-center justify-between gap-2 text-sm">' +
+                            '<span>' + esc(item.nama_alat) + ' <span class="text-xs text-gray-500">(maks ' + Number(item.maksimal) + ')</span></span>' +
+                            '<input type="number" name="items[' + Number(item.id) + ']" min="0" max="' + Number(item.maksimal) + '" value="' + Number(item.jumlah) + '" required ' +
+                                   'class="w-20 rounded border border-gray-300 px-2 py-1 text-sm">' +
+                        '</div>'
+                    );
+                });
+
+                $('#edit-loan-id').val(loan.id);
+                $('#edit_lab_id').val(loan.lab_id || 0);
+                $('#edit_tgl_pinjam').val(loan.tgl_pinjam);
+                $('#edit_jam_mulai').val(loan.jam_mulai.substring(0, 5));
+                $('#edit_jam_selesai').val(loan.jam_selesai.substring(0, 5));
+                $('#edit_keperluan').val(loan.keperluan);
+                $('#error-edit-loan').hide();
+                $('#modal-edit-loan').show();
+            },
+            error: function (xhr) {
+                showToast(ambilPesanGagal(xhr), 'error');
             }
-
-            $.post(ENDPOINT, { action: 'loan_cancel', id: $(this).data('id'), csrf_token: TOKEN }, null, 'json')
-                .done(function (res) {
-                    showToast(res.message, 'ok');
-                    muatRiwayat();
-                })
-                .fail(gagal);
         });
-
-        $('#btn-close, #modal-backdrop').on('click', tutupModal);
-
-        $(document).on('keydown', function (event) {
-            if (event.key === 'Escape') {
-                tutupModal();
-            }
-        });
-
-        muatRiwayat();
     });
+
+    $('#btn-batal-edit-loan').click(function () {
+        $('#modal-edit-loan').hide();
+    });
+
+    $('#form-edit-loan').submit(function (e) {
+        e.preventDefault();
+        $('#btn-simpan-edit-loan').prop('disabled', true).text('Menyimpan...');
+
+        $.ajax({
+            url: urlAjax,
+            type: 'POST',
+            dataType: 'json',
+            data: $(this).serialize() + '&action=loan_update',
+            success: function (response) {
+                $('#modal-edit-loan').hide();
+                showToast(response.message, 'ok');
+                muatRiwayat();
+            },
+            error: function (xhr) {
+                $('#error-edit-loan').text(ambilPesanGagal(xhr)).show();
+            },
+            complete: function () {
+                $('#btn-simpan-edit-loan').prop('disabled', false).text('Simpan Perubahan');
+            }
+        });
+    });
+
+    $('#tbody-riwayat').on('click', '.btn-batal-loan', function () {
+        var id = $(this).data('id');
+        if (!confirm('Batalkan pengajuan ini? Data pengajuan akan dihapus dan stok alat dikembalikan.')) {
+            return;
+        }
+
+        $.ajax({
+            url: urlAjax,
+            type: 'POST',
+            dataType: 'json',
+            data: {
+                action: 'loan_cancel',
+                id: id,
+                csrf_token: csrfToken
+            },
+            success: function (response) {
+                showToast(response.message, 'ok');
+                muatRiwayat();
+            },
+            error: function (xhr) {
+                showToast(ambilPesanGagal(xhr), 'error');
+            }
+        });
+    });
+
+    muatRiwayat();
+});
 </script>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>

@@ -1,51 +1,25 @@
 <?php
-/**
- * config/Database.php
- *
- * Class koneksi database MySQL memakai PDO dengan pola Singleton.
- * Singleton artinya koneksi hanya dibuat satu kali, lalu dipakai bersama
- * oleh semua class lain.
- *
- * Cara pakai:
- *   $pdo = Database::getInstance()->getConnection();
- */
+// Koneksi database MySQL memakai PDO (pola Singleton supaya koneksi cukup dibuat sekali)
 
 class Database
 {
-    // ------------------------------------------------------------------
-    // Pengaturan koneksi.
-    // Sesuaikan dengan MySQL di komputer masing-masing.
-    // Laragon/XAMPP biasanya: user "root" tanpa password.
-    // ------------------------------------------------------------------
-    private const HOST    = 'localhost';
-    private const PORT    = '3306';
-    private const DBNAME  = 'db_peminjaman_lab';
-    private const USER    = 'root';
-    private const PASS    = '';
-    private const CHARSET = 'utf8mb4';
+    private $host = 'localhost';
+    private $port = '3306';
+    private $dbname = 'db_peminjaman_lab';
+    private $user = 'root';
+    private $pass = '';
 
-    // Tempat menyimpan satu-satunya objek Database.
     private static $instance = null;
+    private $conn;
 
-    // Objek koneksi PDO.
-    private $connection;
-
-    /**
-     * Constructor dibuat private supaya class ini tidak bisa dibuat
-     * dengan "new Database()" dari luar. Gunakan getInstance().
-     */
     private function __construct()
     {
-        $dsn = 'mysql:host=' . self::HOST . ';port=' . self::PORT
-             . ';dbname=' . self::DBNAME . ';charset=' . self::CHARSET;
+        $dsn = "mysql:host={$this->host};port={$this->port};dbname={$this->dbname};charset=utf8mb4";
 
         try {
-            $this->connection = new PDO($dsn, self::USER, self::PASS, [
-                // Kesalahan SQL akan dilempar sebagai exception.
+            $this->conn = new PDO($dsn, $this->user, $this->pass, [
                 PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-                // Hasil query otomatis berbentuk array asosiatif.
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                // Pakai prepared statement asli dari MySQL.
                 PDO::ATTR_EMULATE_PREPARES   => false,
             ]);
         } catch (PDOException $e) {
@@ -53,23 +27,17 @@ class Database
         }
     }
 
-    /**
-     * Mengambil objek Database. Kalau belum ada, buat satu kali saja.
-     */
     public static function getInstance()
     {
         if (self::$instance === null) {
-            self::$instance = new self();
+            self::$instance = new Database();
         }
 
         return self::$instance;
     }
 
-    /**
-     * Mengambil koneksi PDO untuk menjalankan query.
-     */
     public function getConnection()
     {
-        return $this->connection;
+        return $this->conn;
     }
 }
